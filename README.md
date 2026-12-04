@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.3.2`
+# 🎵 Trackora `v3.3.3`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -595,6 +595,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.3.0** | アプリ名を「音楽認識ツール」から **Trackora** に統一（UI・プレイリスト名・Worker コメント含む）。**PWA 対応**（`manifest.json` 追加・ホーム画面インストール可能）。**Spotify プレイリスト表示機能**追加（`GET /spotify/playlist` Worker エンドポイント・トラック一覧 UI・クリックで Spotify embed 再生・ログイン済み時は自動表示）。 |
 | **v3.3.1** | **カスタムドメイン `trackora.sakaaga.cc` へ移行**。OGP・JSON-LD・canonical・robots.txt・sitemap.xml・middleware.js・`.well-known/` のURLを新ドメインに統一。`openapi.json` / `server-card.json` のバージョンを同期、agent-skills の sha256 を再計算。旧 vercel.app URL も引き続き動作（※ localStorage / IndexedDB はオリジン単位のため、旧URLの履歴は「クラウド同期 ID」で復元する）。 |
 | **v3.3.2** | **GTM コンテナを `GTM-N834PZGB` に変更**（旧 `GTM-KWZVBF62`）。`gtm.js` を async 読み込み＋`gtag('js')` 初期化の形式に変更。Consent Mode v2 の default（全 denied）は GTM より前に維持。※ Cookiebot 等の同意管理タグは新コンテナ側のダッシュボードで設定が必要。 |
+| **v3.3.3** | **作者・著作権表記を `RT2231` → `Sakaaga` に統一**（LICENSE / JSON-LD / OpenAPI / middleware / api-catalog、GitHub オーナー URL）。リポジトリ名 `musicrecognizer-RT2231-var` と旧 vercel.app URL は互換のため維持。 |
 
 ---
 

@@ -74,7 +74,7 @@ Cloudflare Pages (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 ## Links
 
 - **App**: https://trackora.sakaaga.cc/
-- **Source**: https://github.com/RT2231/musicrecognizer-RT2231-var
+- **Source**: https://github.com/Sakaaga/musicrecognizer-RT2231-var
 - **API**: https://acrcloud.shirokuma0822.workers.dev/
 - **MCP Server Card**: https://trackora.sakaaga.cc/.well-known/mcp/server-card.json
 - **API Catalog**: https://trackora.sakaaga.cc/.well-known/api-catalog
