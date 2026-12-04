@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.4.0";
+const APP_VERSION = "3.4.1";
 
 /* ========= クラウド同期 設定 ========= */
 /**
@@ -1225,7 +1225,7 @@ function displayWikipediaInfo(data) {
 /* ========= 履歴管理（完全版） ========= */
 /* ========= 履歴管理（完全版） ========= */
 function addHistory(item) {
-  if (!db) return;
+  if (!db || window._consentRevoked) return;
   try {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).add(item);
@@ -1263,6 +1263,7 @@ function getCloudUserId() {
  * @param {{title:string, artist:string, confidence:number, time:number}} item
  */
 async function syncToCloud(item) {
+  if (window._consentRevoked) return;  // 同意撤回中は送信しない
   const userId = getCloudUserId();
   showSyncIndicator("sending");
   try {
@@ -1320,6 +1321,7 @@ function showSyncIndicator(status) {
  * 新規取得件数が 1 件以上の場合にトーストで通知する。
  */
 async function autoSyncFromCloud() {
+  if (window._consentRevoked) return;  // 同意撤回中は取得しない
   const uid = getCloudUserId();
   try {
     const res  = await fetch(`${WORKER_URL}cloud/history`, {
@@ -4187,19 +4189,43 @@ document.addEventListener('DOMContentLoaded', function() {
     //   （広告ブロッカー / Firefox ETP / GTM 未設定）のみ初期化する。
     //   CookieYes が読み込み済みで「未同意」の場合は初期化しない。
     // =====================================================
+    /** クラウド自動同期タイマーを開始（多重起動しない。同意撤回後の再開にも使う） */
+    function _startCloudAutoSync() {
+      if (window._cloudSyncTimer) return;
+      const _doSync = () => { if (!document.hidden) autoSyncFromCloud(); };
+      setTimeout(_doSync, 2000);
+      window._cloudSyncTimer = setInterval(_doSync, 5 * 60 * 1000);
+    }
+
+    /** 同意あり: 初回は IndexedDB 初期化＋同期開始。撤回後の再同意は記録・同期を再開 */
     function _initConsentFeatures() {
-      // 二重実行防止
-      if (window._consentFeaturesInitialized) return;
+      const resumed = window._consentRevoked === true;
+      window._consentRevoked = false;
+
+      if (window._consentFeaturesInitialized) {
+        _startCloudAutoSync();
+        if (resumed) showToast("同意を確認しました。履歴の記録とクラウド同期を再開します", "info");
+        return;
+      }
       window._consentFeaturesInitialized = true;
 
       // IndexedDB 初期化（完了後に履歴ロード・クラウド同期が走る）
       initIndexedDB();
 
       // クラウド自動同期（バックグラウンド時はスキップ）
-      const _doSync = () => { if (!document.hidden) autoSyncFromCloud(); };
-      setTimeout(_doSync, 2000);
-      setInterval(_doSync, 5 * 60 * 1000);
+      _startCloudAutoSync();
       document.addEventListener("visibilitychange", () => { if (!document.hidden) autoSyncFromCloud(); });
+    }
+
+    /**
+     * 同意撤回: 自動同期タイマー停止＋履歴の新規記録・クラウド送信を停止する。
+     * 既存データ（IndexedDB / cloud_user_id）は削除しない。
+     */
+    function _revokeConsentFeatures() {
+      if (window._consentRevoked) return;
+      window._consentRevoked = true;
+      if (window._cloudSyncTimer) { clearInterval(window._cloudSyncTimer); window._cloudSyncTimer = null; }
+      showToast("同意が撤回されたため、履歴の記録とクラウド同期を停止しました", "info");
     }
 
     let _cookieYesSeen = false;  // CookieYes が読み込まれた形跡（イベント受信 or getCkyConsent 出現）
@@ -4220,7 +4246,12 @@ document.addEventListener('DOMContentLoaded', function() {
       const accepted = e?.detail?.accepted;
       const byEvent  = Array.isArray(accepted) &&
                        (accepted.includes("analytics") || accepted.includes("functional"));
-      if (byEvent || _ckyHasConsent()) _initConsentFeatures();
+      if (byEvent || _ckyHasConsent()) {
+        _initConsentFeatures();
+      } else if (window._consentFeaturesInitialized && e?.type === "cookieyes_consent_update") {
+        // 一度有効化したあとに analytics / functional の同意が外れた
+        _revokeConsentFeatures();
+      }
     }
 
     // 新規同意 / 設定変更 / バナー表示時（既存同意の復元を含む）

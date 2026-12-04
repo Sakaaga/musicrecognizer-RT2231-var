@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.4.0`
+# 🎵 Trackora `v3.4.1`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -495,7 +495,8 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 - **コード側**（`main.js`）: IndexedDB・クラウド同期・`cloud_user_id` の生成は、
   `analytics` または `functional` カテゴリへの同意後に開始。
   `cookieyes_banner_load` / `cookieyes_consent_update` イベントと `getCkyConsent()` で判定します。
-  CookieYes が最後まで読み込まれない場合（広告ブロッカー等）のみ、8 秒後にフォールバックして初期化します。
+  CookieYes が読み込まれない場合（広告ブロッカー等）のみ、8 秒後にフォールバックして初期化します。
+  同意が撤回されると、クラウド自動同期と履歴の新規記録を停止します（既存データは削除せず、再同意で再開）。
 - **Consent Mode v2**: `index.html` で default を全 `denied` に設定し、CookieYes が同意に応じて update を送ります。
 - **ダッシュボード側の設定**（コードでは行わない）:
   1. CookieYes: ドメイン `trackora.sakaaga.cc` を登録、バナーを設定、Google Consent Mode を有効化
@@ -611,6 +612,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.3.2** | **GTM コンテナを `GTM-N834PZGB` に変更**（旧 `GTM-KWZVBF62`）。`gtm.js` を async 読み込み＋`gtag('js')` 初期化の形式に変更。Consent Mode v2 の default（全 denied）は GTM より前に維持。※ Cookiebot 等の同意管理タグは新コンテナ側のダッシュボードで設定が必要。 |
 | **v3.3.3** | **作者・著作権表記を `RT2231` → `Sakaaga` に統一**（LICENSE / JSON-LD / OpenAPI / middleware / api-catalog、GitHub オーナー URL）。リポジトリ名 `musicrecognizer-RT2231-var` と旧 vercel.app URL は互換のため維持。 |
 | **v3.4.0** | **同意管理を Cookiebot → CookieYes（GTM 経由）に置換**。`main.js` の同意ゲートを `cookieyes_consent_update` / `cookieyes_banner_load` / `getCkyConsent()` ベースに書き換え、GTM の非同期読み込みを待つポーリングを追加。CookieYes が読み込み済みで未同意の場合は初期化しない（読み込まれない環境のみ 8 秒後フォールバック）。`sw.js` の外部バイパスに cookieyes.com / googletagmanager.com を追加。 |
+| **v3.4.1** | **同意撤回（revoke）に対応**。CookieYes で analytics / functional の同意が外れたら、クラウド自動同期を停止し、履歴の新規記録・クラウド送信（`addHistory` / `syncToCloud` / `autoSyncFromCloud`）を止める。既存データは削除しない。再同意で再開。 |
 
 ---
 
