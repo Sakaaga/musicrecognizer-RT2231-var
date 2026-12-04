@@ -6,28 +6,28 @@
       "type": "api-catalog",
       "description": "RFC 9727 API catalog with OpenAPI spec reference for the Trackora Cloudflare Worker.",
       "url": "/.well-known/api-catalog",
-      "sha256": "07098b1cbbadf206d2120c2cbf4f5f1f5b990901e4e1ad56caa0c81c1833977e"
+      "sha256": "0be5b17664eb57d120e3fb0fd6fce56945837b9053f45a7b552a0bbeebee560c"
     },
     {
       "name": "openapi",
       "type": "openapi",
       "description": "OpenAPI 3.0 specification for all Trackora Worker endpoints.",
       "url": "/openapi.json",
-      "sha256": "e6143ba2926a46861fee5c96f723763ca78a90e1f919205fcf614b8492dbc870"
+      "sha256": "595bccd6dca6c830e220019b4ef3b1f0caa4b80283197d4fa0ee98f6f4e58339"
     },
     {
       "name": "mcp-server-card",
       "type": "mcp-server-card",
       "description": "MCP Server Card describing all tools exposed by the Trackora Cloudflare Worker.",
       "url": "/.well-known/mcp/server-card.json",
-      "sha256": "52d44bee30d1d1ac18d9b82a6d6e34503ba439d709ab6e832049c07423db84de"
+      "sha256": "62cd7a9e01035fa8a88665fe763d895c9e380beec3b604bb645cabaa10dc31da"
     },
     {
       "name": "robots-txt",
       "type": "robots-txt",
       "description": "robots.txt with explicit rules for AI and search crawlers, and Content-Signal directives.",
       "url": "/robots.txt",
-      "sha256": "fa55d0bfc5a6599514525c943c2c9a6326bae107fed7ee9458a6b72fce0a90be"
+      "sha256": "95541711a72bc7df9e98f9d3ea8e0784da2749276bc9cf7d8b6aa1127ccbd374"
     }
   ]
 }

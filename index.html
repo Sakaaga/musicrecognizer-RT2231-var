@@ -13,25 +13,28 @@
         'wait_for_update':    500
       });
     </script>
-    <!-- Google Tag Manager -->
-    <script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-    new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-    j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-    'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-    })(window,document,'script','dataLayer','GTM-KWZVBF62');</script>
+    <!-- Google Tag Manager (GTM-N834PZGB) -->
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-N834PZGB"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+    </script>
     <!-- End Google Tag Manager -->
     <meta charset="UTF-8" />
     <title>Trackora</title>
     <meta name="description" content="ブラウザだけで完結する楽曲識別アプリ。音声ファイルをアップロードするか、マイクで録音するだけで曲名・アーティストを即座に特定します。" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 正規URL（旧 vercel.app URLからの重複扱いを防ぐ） -->
+    <link rel="canonical" href="https://trackora.sakaaga.cc/" />
 
     <!-- OGP -->
     <meta property="og:type" content="website" />
     <meta property="og:title" content="Trackora — 音楽認識ツール" />
     <meta property="og:description" content="ブラウザだけで完結する楽曲識別アプリ。音声ファイルをアップロードするか、マイクで録音するだけで曲名・アーティストを即座に特定します。" />
-    <meta property="og:url" content="https://musicrecognizer-rt2231-var.vercel.app/" />
+    <meta property="og:url" content="https://trackora.sakaaga.cc/" />
     <meta property="og:site_name" content="Trackora" />
-    <meta property="og:image" content="https://musicrecognizer-rt2231-var.vercel.app/favicon.png" />
+    <meta property="og:image" content="https://trackora.sakaaga.cc/favicon.png" />
     <meta property="og:image:width" content="1024" />
     <meta property="og:image:height" content="1024" />
     <meta property="og:locale" content="ja_JP" />
@@ -40,7 +43,7 @@
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content="Trackora — 音楽認識ツール" />
     <meta name="twitter:description" content="ブラウザだけで完結する楽曲識別アプリ。音声ファイルをアップロードするか、マイクで録音するだけで曲名・アーティストを即座に特定します。" />
-    <meta name="twitter:image" content="https://musicrecognizer-rt2231-var.vercel.app/favicon.png" />
+    <meta name="twitter:image" content="https://trackora.sakaaga.cc/favicon.png" />
 
     <link rel="icon" type="image/webp" href="./favicon.webp" />
     <link rel="icon" type="image/png" href="./favicon.png" />
@@ -80,7 +83,7 @@
       "name": "Trackora",
       "alternateName": "Trackora",
       "description": "ブラウザだけで完結する楽曲識別 Web アプリ。音声ファイルのアップロードまたはマイク録音で曲名・アーティストを即座に特定します。",
-      "url": "https://musicrecognizer-rt2231-var.vercel.app/",
+      "url": "https://trackora.sakaaga.cc/",
       "applicationCategory": "MusicApplication",
       "operatingSystem": "All",
       "browserRequirements": "Requires a modern browser with Web Audio API support",
@@ -109,21 +112,21 @@
       },
       "codeRepository": "https://github.com/RT2231/musicrecognizer-RT2231-var",
       "license": "https://github.com/RT2231/musicrecognizer-RT2231-var/blob/main/LICENSE.md",
-      "softwareVersion": "3.3.0"
+      "softwareVersion": "3.3.2"
     }
     </script>
   </head>
 
   <body>
     <!-- Google Tag Manager (noscript) -->
-    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-KWZVBF62"
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-N834PZGB"
     height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
     <!-- End Google Tag Manager (noscript) -->
 
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v3.3.0</span>
+        <span class="version-badge">v3.3.2</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"

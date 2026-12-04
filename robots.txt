@@ -98,4 +98,4 @@ Disallow: /
 # ai-input=yes   : AI の回答生成への入力利用 OK
 Content-Signal: ai-train=no, search=yes, ai-input=yes
 
-Sitemap: https://musicrecognizer-rt2231-var.vercel.app/sitemap.xml
+Sitemap: https://trackora.sakaaga.cc/sitemap.xml

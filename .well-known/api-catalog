@@ -1,7 +1,7 @@
 {
   "linkset": [
     {
-      "anchor": "https://musicrecognizer-rt2231-var.vercel.app/",
+      "anchor": "https://trackora.sakaaga.cc/",
       "status": [
         {
           "href": "https://trackora.instatus.com",
@@ -14,7 +14,7 @@
       "anchor": "https://acrcloud.shirokuma0822.workers.dev/",
       "service-desc": [
         {
-          "href": "https://musicrecognizer-rt2231-var.vercel.app/openapi.json",
+          "href": "https://trackora.sakaaga.cc/openapi.json",
           "type": "application/openapi+json",
           "title": "Trackora API — OpenAPI 3.0 Specification"
         }
@@ -40,7 +40,7 @@
       ],
       "describedby": [
         {
-          "href": "https://musicrecognizer-rt2231-var.vercel.app/.well-known/mcp/server-card.json",
+          "href": "https://trackora.sakaaga.cc/.well-known/mcp/server-card.json",
           "type": "application/json",
           "title": "MCP Server Card"
         }

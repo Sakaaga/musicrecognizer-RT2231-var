@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.3.0`
+# 🎵 Trackora `v3.3.2`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -478,6 +478,16 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 ---
 
+## カスタムドメイン
+
+- 本番URL: `https://trackora.sakaaga.cc/`（Vercel）
+- 旧URL `https://musicrecognizer-rt2231-var.vercel.app/` も動作継続。ブラウザの保存領域（localStorage / IndexedDB / Service Worker）は
+  **オリジンごとに別**のため、旧URLの履歴は新URLに自動では引き継がれません。
+  「☁️ クラウド同期」の同期 ID で復元してください。
+- ドメイン変更時にダッシュボード側で必要な設定:
+  Spotify Developer Dashboard の Redirect URI（`https://trackora.sakaaga.cc/spotify-callback.html`）、
+  Cookiebot のドメイン、GTM / Google Analytics のドメイン、Instatus、Cloudflare Worker の CORS（制限している場合）。
+
 ## 環境変数
 
 | 変数名 | 必須 | 用途 |
@@ -583,6 +593,8 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.2.7** | YouTube 埋め込み修正: `_ytPendingPlay` と `setTimeout` リトライを組み合わせてロード前・ロード後いずれでも確実に再生。Spotify embed の `sandbox` 属性を削除（Cookie・認証を阻害していた）。 |
 | **v3.2.8** | YouTube 黒画面修正: `YT.Player` に `width`・`height` を明示、`mute: 1` + `autoplay: 1` で Autoplay Policy を回避、DOM 確定待ちを 200ms → 500ms に延長。 |
 | **v3.3.0** | アプリ名を「音楽認識ツール」から **Trackora** に統一（UI・プレイリスト名・Worker コメント含む）。**PWA 対応**（`manifest.json` 追加・ホーム画面インストール可能）。**Spotify プレイリスト表示機能**追加（`GET /spotify/playlist` Worker エンドポイント・トラック一覧 UI・クリックで Spotify embed 再生・ログイン済み時は自動表示）。 |
+| **v3.3.1** | **カスタムドメイン `trackora.sakaaga.cc` へ移行**。OGP・JSON-LD・canonical・robots.txt・sitemap.xml・middleware.js・`.well-known/` のURLを新ドメインに統一。`openapi.json` / `server-card.json` のバージョンを同期、agent-skills の sha256 を再計算。旧 vercel.app URL も引き続き動作（※ localStorage / IndexedDB はオリジン単位のため、旧URLの履歴は「クラウド同期 ID」で復元する）。 |
+| **v3.3.2** | **GTM コンテナを `GTM-N834PZGB` に変更**（旧 `GTM-KWZVBF62`）。`gtm.js` を async 読み込み＋`gtag('js')` 初期化の形式に変更。Consent Mode v2 の default（全 denied）は GTM より前に維持。※ Cookiebot 等の同意管理タグは新コンテナ側のダッシュボードで設定が必要。 |
 
 ---
 
