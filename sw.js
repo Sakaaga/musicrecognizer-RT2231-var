@@ -1,5 +1,5 @@
 /**
- * Service Worker — 音楽認識ツール v3.3.3
+ * Service Worker — 音楽認識ツール v3.4.0
  *
  * キャッシュ戦略:
  *   - Shell（HTML / CSS / JS）: Cache First → オフラインでも起動可能
@@ -9,7 +9,7 @@
  * キャッシュ名にバージョンを含める。デプロイ時にバージョンを上げれば古いキャッシュを自動削除。
  */
 
-const CACHE_VERSION = "v3.3.3";
+const CACHE_VERSION = "v3.4.0";
 const SHELL_CACHE   = `shell-${CACHE_VERSION}`;
 const ASSET_CACHE   = `assets-${CACHE_VERSION}`;
 
@@ -34,6 +34,8 @@ const BYPASS_PATTERNS = [
   /googleapis\.com\//,
   /wikipedia\.org\//,
   /spotify\.com\//,
+  /cookieyes\.com\//,
+  /googletagmanager\.com\//,
 ];
 
 // ─── インストール ─────────────────────────────────────

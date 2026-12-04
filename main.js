@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.3.3";
+const APP_VERSION = "3.4.0";
 
 /* ========= クラウド同期 設定 ========= */
 /**
@@ -4171,11 +4171,21 @@ document.addEventListener('DOMContentLoaded', function() {
     loadRanking("all");
 
     // =====================================================
-    // Cookiebot 同意ゲート
-    // IndexedDB・クラウド同期・cloud_user_id の生成は
-    // ユーザーが統計/設定 Cookie に同意してから実行する。
-    // Cookiebot がブロックされている場合（Firefox ETP 等）は
-    // 3 秒後にフォールバックして初期化する。
+    // CookieYes 同意ゲート（GTM 経由で読み込み）
+    //
+    // IndexedDB・クラウド同期・cloud_user_id の生成は、
+    // ユーザーが「analytics」または「functional」カテゴリに同意してから実行する。
+    //
+    //   判定の入口は 2 つ:
+    //     ① CookieYes のイベント（cookieyes_banner_load / cookieyes_consent_update）
+    //        detail.accepted にカテゴリ名の配列が入る
+    //     ② getCkyConsent().categories（保存済み同意の読み出し）
+    //   CookieYes は GTM 経由で非同期に読み込まれ、getCkyConsent が
+    //   DOMContentLoaded 時点で未定義のことがあるため、500ms 間隔でポーリングして待つ。
+    //
+    //   フォールバック: 8 秒待っても CookieYes が現れず、イベントも来ない場合
+    //   （広告ブロッカー / Firefox ETP / GTM 未設定）のみ初期化する。
+    //   CookieYes が読み込み済みで「未同意」の場合は初期化しない。
     // =====================================================
     function _initConsentFeatures() {
       // 二重実行防止
@@ -4192,26 +4202,47 @@ document.addEventListener('DOMContentLoaded', function() {
       document.addEventListener("visibilitychange", () => { if (!document.hidden) autoSyncFromCloud(); });
     }
 
-    // Cookiebot が同意を更新したとき（新規同意 / 設定変更）
-    window.addEventListener("CookiebotOnAccept", function() {
-      if (window.Cookiebot?.consent?.statistics || window.Cookiebot?.consent?.preferences) {
-        _initConsentFeatures();
-      }
-    });
+    let _cookieYesSeen = false;  // CookieYes が読み込まれた形跡（イベント受信 or getCkyConsent 出現）
 
-    // ページ読み込み時に既に同意済みだった場合
-    window.addEventListener("CookiebotOnConsentReady", function() {
-      if (window.Cookiebot?.consent?.statistics || window.Cookiebot?.consent?.preferences) {
-        _initConsentFeatures();
-      }
-    });
+    /** CookieYes の保存済み同意から、analytics / functional のどちらかが許可されているか */
+    function _ckyHasConsent() {
+      try {
+        if (typeof window.getCkyConsent !== "function") return false;
+        _cookieYesSeen = true;
+        const cat = window.getCkyConsent()?.categories || {};
+        return !!(cat.analytics || cat.functional);
+      } catch { return false; }
+    }
 
-    // フォールバック: Cookiebot がブロックされている / 未導入の環境では 3 秒後に初期化
-    setTimeout(function() {
-      if (!window._consentFeaturesInitialized) {
-        _initConsentFeatures();
+    /** イベント / ポーリングから呼ばれる共通判定 */
+    function _checkCookieYesConsent(e) {
+      if (e) _cookieYesSeen = true;
+      const accepted = e?.detail?.accepted;
+      const byEvent  = Array.isArray(accepted) &&
+                       (accepted.includes("analytics") || accepted.includes("functional"));
+      if (byEvent || _ckyHasConsent()) _initConsentFeatures();
+    }
+
+    // 新規同意 / 設定変更 / バナー表示時（既存同意の復元を含む）
+    document.addEventListener("cookieyes_consent_update", _checkCookieYesConsent);
+    document.addEventListener("cookieyes_banner_load",    _checkCookieYesConsent);
+
+    // GTM の非同期読み込みを待つポーリング（getCkyConsent が現れたら 1 回判定して終了）
+    let _ckyPollCount = 0;
+    const _ckyPoll = setInterval(function() {
+      _ckyPollCount++;
+      if (typeof window.getCkyConsent === "function") {
+        clearInterval(_ckyPoll);
+        _checkCookieYesConsent();           // 以降の変更はイベントで受け取る
+      } else if (_ckyPollCount >= 16) {     // 500ms × 16 = 8 秒
+        clearInterval(_ckyPoll);
+        // CookieYes が最後まで現れない場合のみフォールバック（読み込み済み・未同意なら何もしない）
+        if (!_cookieYesSeen && !window._consentFeaturesInitialized) {
+          console.warn("[Consent] CookieYes が読み込まれなかったためフォールバック初期化");
+          _initConsentFeatures();
+        }
       }
-    }, 3000);
+    }, 500);
 
     // クラウド同期・復元をグローバルに公開
     window.restoreCloudHistoryFromInput = restoreCloudHistoryFromInput;

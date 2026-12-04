@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.3.3`
+# 🎵 Trackora `v3.4.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -486,7 +486,21 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
   「☁️ クラウド同期」の同期 ID で復元してください。
 - ドメイン変更時にダッシュボード側で必要な設定:
   Spotify Developer Dashboard の Redirect URI（`https://trackora.sakaaga.cc/spotify-callback.html`）、
-  Cookiebot のドメイン、GTM / Google Analytics のドメイン、Instatus、Cloudflare Worker の CORS（制限している場合）。
+  CookieYes のドメイン、GTM / Google Analytics のドメイン、Instatus、Cloudflare Worker の CORS（制限している場合）。
+
+## 同意管理（CookieYes）
+
+同意管理は **CookieYes** を **GTM（`GTM-N834PZGB`）経由**で読み込みます（v3.4.0 で Cookiebot から移行）。
+
+- **コード側**（`main.js`）: IndexedDB・クラウド同期・`cloud_user_id` の生成は、
+  `analytics` または `functional` カテゴリへの同意後に開始。
+  `cookieyes_banner_load` / `cookieyes_consent_update` イベントと `getCkyConsent()` で判定します。
+  CookieYes が最後まで読み込まれない場合（広告ブロッカー等）のみ、8 秒後にフォールバックして初期化します。
+- **Consent Mode v2**: `index.html` で default を全 `denied` に設定し、CookieYes が同意に応じて update を送ります。
+- **ダッシュボード側の設定**（コードでは行わない）:
+  1. CookieYes: ドメイン `trackora.sakaaga.cc` を登録、バナーを設定、Google Consent Mode を有効化
+  2. GTM: コミュニティテンプレートの「CookieYes CMP」タグを追加し、トリガーを **Consent Initialization – All Pages** に設定
+  3. GTM: GA4 等のタグに「追加の同意が必要」（`analytics_storage`）を設定 → Publish
 
 ## 環境変数
 
@@ -596,6 +610,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.3.1** | **カスタムドメイン `trackora.sakaaga.cc` へ移行**。OGP・JSON-LD・canonical・robots.txt・sitemap.xml・middleware.js・`.well-known/` のURLを新ドメインに統一。`openapi.json` / `server-card.json` のバージョンを同期、agent-skills の sha256 を再計算。旧 vercel.app URL も引き続き動作（※ localStorage / IndexedDB はオリジン単位のため、旧URLの履歴は「クラウド同期 ID」で復元する）。 |
 | **v3.3.2** | **GTM コンテナを `GTM-N834PZGB` に変更**（旧 `GTM-KWZVBF62`）。`gtm.js` を async 読み込み＋`gtag('js')` 初期化の形式に変更。Consent Mode v2 の default（全 denied）は GTM より前に維持。※ Cookiebot 等の同意管理タグは新コンテナ側のダッシュボードで設定が必要。 |
 | **v3.3.3** | **作者・著作権表記を `RT2231` → `Sakaaga` に統一**（LICENSE / JSON-LD / OpenAPI / middleware / api-catalog、GitHub オーナー URL）。リポジトリ名 `musicrecognizer-RT2231-var` と旧 vercel.app URL は互換のため維持。 |
+| **v3.4.0** | **同意管理を Cookiebot → CookieYes（GTM 経由）に置換**。`main.js` の同意ゲートを `cookieyes_consent_update` / `cookieyes_banner_load` / `getCkyConsent()` ベースに書き換え、GTM の非同期読み込みを待つポーリングを追加。CookieYes が読み込み済みで未同意の場合は初期化しない（読み込まれない環境のみ 8 秒後フォールバック）。`sw.js` の外部バイパスに cookieyes.com / googletagmanager.com を追加。 |
 
 ---
 
