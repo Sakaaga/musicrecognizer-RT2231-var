@@ -20,6 +20,8 @@
       window.dataLayer = window.dataLayer || [];
       function gtag(){dataLayer.push(arguments);}
       gtag('js', new Date());
+      // GTM 起動イベント。これがないと「All Pages / Page View（gtm.js）」トリガーが発火せず GA4 が動かない
+      dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
     </script>
     <!-- Google Tag Manager (GTM-MVMC632T) -->
     <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MVMC632T"></script>
@@ -120,7 +122,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE.md",
-      "softwareVersion": "3.4.1"
+      "softwareVersion": "3.5.0"
     }
     </script>
   </head>
@@ -134,7 +136,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v3.4.1</span>
+        <span class="version-badge">v3.5.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"

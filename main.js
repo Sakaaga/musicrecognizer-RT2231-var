@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.4.1";
+const APP_VERSION = "3.5.0";
 
 /* ========= クラウド同期 設定 ========= */
 /**
@@ -4273,6 +4273,65 @@ document.addEventListener('DOMContentLoaded', function() {
           _initConsentFeatures();
         }
       }
+    }, 500);
+
+    // =====================================================
+    // Zaraz 同意連携（CookieYes → Cloudflare Zaraz Consent API）
+    //
+    // Zaraz のツール（計測など）は、割り当てられた「用途（Purpose）」への同意があるまで動かない。
+    // Zaraz 標準の同意モーダルは使わず（ダッシュボードで自動表示を OFF）、
+    // CookieYes の同意結果を zaraz.consent.set() に反映する。
+    //
+    //   ZARAZ_PURPOSE_MAP: CookieYes カテゴリ → Zaraz の用途。
+    //     値は「用途の名前（大文字小文字は無視）」または「用途ID」の配列。
+    //     Zaraz ダッシュボードで用途を "analytics" という名前で作れば ID を意識しなくてよい。
+    //     用途ID はブラウザのコンソールで  zaraz.consent.purposes  を実行すると確認できる。
+    //
+    //   同期のタイミング: CookieYes のバナー表示 / 同意更新 / Zaraz の Consent API 準備完了。
+    //   どちらかが後から読み込まれても揃うよう、最大 10 秒ポーリングする。
+    // =====================================================
+    const ZARAZ_PURPOSE_MAP = {
+      analytics:  ["analytics"],
+      functional: ["functional"],
+    };
+
+    function _syncZarazConsent() {
+      const z = window.zaraz;
+      if (!z?.consent?.APIReady) return;               // Zaraz 未ロード / Consent Management 無効
+      let cat;
+      try { cat = window.getCkyConsent?.()?.categories; } catch { return; }
+      if (!cat) return;                                // CookieYes 未ロード
+
+      const purposes = z.consent.purposes || {};
+      const prefs = {};
+      for (const [id, p] of Object.entries(purposes)) {
+        const name = String(p?.name ?? "").toLowerCase();
+        const key  = Object.keys(ZARAZ_PURPOSE_MAP).find(k =>
+          ZARAZ_PURPOSE_MAP[k].some(v => {
+            const s = String(v).toLowerCase();
+            return s === id.toLowerCase() || s === name;
+          }));
+        if (!key) continue;                            // 対応表にない用途は触らない
+        const want = !!cat[key];
+        if (z.consent.get(id) !== want) prefs[id] = want;  // 変化があるものだけ送る
+      }
+      if (Object.keys(prefs).length === 0) return;
+
+      z.consent.set(prefs);
+      // 同意された用途があれば、同意待ちで保留されていた Pageview 系イベントを送信
+      if (Object.values(prefs).some(Boolean)) z.consent.sendQueuedEvents();
+    }
+
+    document.addEventListener("cookieyes_banner_load",    _syncZarazConsent);
+    document.addEventListener("cookieyes_consent_update", _syncZarazConsent);
+    document.addEventListener("zarazConsentAPIReady",     _syncZarazConsent);
+
+    let _zzPoll = 0;
+    const _zzTimer = setInterval(function() {
+      _zzPoll++;
+      _syncZarazConsent();
+      const bothReady = window.zaraz?.consent?.APIReady && typeof window.getCkyConsent === "function";
+      if (bothReady || _zzPoll >= 20) clearInterval(_zzTimer);   // 500ms × 20 = 10 秒
     }, 500);
 
     // クラウド同期・復元をグローバルに公開

@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.4.1`
+# 🎵 Trackora `v3.5.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -503,6 +503,22 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
   2. GTM: コミュニティテンプレートの「CookieYes CMP」タグを追加し、トリガーを **Consent Initialization – All Pages** に設定
   3. GTM: GA4 等のタグに「追加の同意が必要」（`analytics_storage`）を設定 → Publish
 
+## Zaraz 連携（CookieYes ⇄ Cloudflare Zaraz）
+
+`sakaaga.cc` の Cloudflare Zaraz が付けるクッキー（`cf_zaraz_client` / `cfz_zaraz-analytics` / `zaraz-analytics___cfa_*`）を、
+CookieYes の同意に連動させます（v3.5.0）。
+
+- **仕組み**: `main.js` が CookieYes の同意カテゴリ（`analytics` / `functional`）を `zaraz.consent.set()` に反映します。
+  用途（Purpose）は名前（`analytics` / `functional`、大文字小文字無視）または ID で対応づけます（`ZARAZ_PURPOSE_MAP`）。
+  同意が得られたら `zaraz.consent.sendQueuedEvents()` で保留イベントを送信します。
+- **ダッシュボード側の設定**（コードでは行わない）:
+  1. Cloudflare → Zaraz → Consent: Consent Management を有効化
+  2. 用途 `analytics` を作成し、Zaraz のツール（計測）に割り当て
+  3. 同意モーダルの自動表示を OFF（CookieYes のバナーと二重表示を避ける）
+  4. CookieYes: 該当クッキー 4 件を `analytics` カテゴリに割り当て
+- **用途ID の確認**: ブラウザのコンソールで `zaraz.consent.purposes`
+- `sw.js` は `/cdn-cgi/`（Zaraz 配信）をキャッシュ対象外にしています。
+
 ## 環境変数
 
 | 変数名 | 必須 | 用途 |
@@ -613,6 +629,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.3.3** | **作者・著作権表記を `RT2231` → `Sakaaga` に統一**（LICENSE / JSON-LD / OpenAPI / middleware / api-catalog、GitHub オーナー URL）。リポジトリ名 `musicrecognizer-RT2231-var` と旧 vercel.app URL は互換のため維持。 |
 | **v3.4.0** | **同意管理を Cookiebot → CookieYes（GTM 経由）に置換**。`main.js` の同意ゲートを `cookieyes_consent_update` / `cookieyes_banner_load` / `getCkyConsent()` ベースに書き換え、GTM の非同期読み込みを待つポーリングを追加。CookieYes が読み込み済みで未同意の場合は初期化しない（読み込まれない環境のみ 8 秒後フォールバック）。`sw.js` の外部バイパスに cookieyes.com / googletagmanager.com を追加。 |
 | **v3.4.1** | **同意撤回（revoke）に対応**。CookieYes で analytics / functional の同意が外れたら、クラウド自動同期を停止し、履歴の新規記録・クラウド送信（`addHistory` / `syncToCloud` / `autoSyncFromCloud`）を止める。既存データは削除しない。再同意で再開。 |
+| **v3.5.0** | **CookieYes ⇄ Cloudflare Zaraz 同意連携**（`zaraz.consent.set` ブリッジ・用途は名前/IDで対応）。GTM スニペットに `gtm.start` / `gtm.js` 起動イベントを追加（All Pages トリガー＝GA4 の発火に必要）。`sw.js` に `/cdn-cgi/` のキャッシュ除外を追加。 |
 
 ---
 
