@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.6.0";
+const APP_VERSION = "3.7.0";
 
 /* ========= クラウド同期 設定 ========= */
 /**
@@ -3987,6 +3987,148 @@ function shareTrack(title, artist, url) {
   }
 }
 
+/* ========= WebMCP（AI エージェント向けのサイトツール公開） =========
+ * ブラウザの WebMCP API（document.modelContext.registerTool）で、サイトの主要アクションを
+ * AI エージェントに公開する。ページ読み込み時に registerWebMcpTools() が一度だけ呼ばれる。
+ *   - 古い Chrome は navigator.modelContext に実装されているため、両方を feature-detect する
+ *   - 返り値は MCP と同じ { content: [{ type: "text", text }] } 形式
+ *   - すべて読み取り専用。ファイルの送信（楽曲認識）やマイク録音はユーザー操作が必要なため公開しない
+ *   - 履歴ツールはブラウザ内の IndexedDB を読むだけ。「機能」カテゴリへの同意前は未初期化で空を返す
+ *   - AbortController の signal を渡しているので、_webMcpAbort.abort() で全ツールを登録解除できる
+ */
+const _webMcpAbort = new AbortController();
+
+function registerWebMcpTools() {
+  const mc = document.modelContext || navigator.modelContext;
+  if (!mc || typeof mc.registerTool !== "function") return;   // 非対応ブラウザは何もしない
+
+  const asText = (v) => ({
+    content: [{ type: "text", text: typeof v === "string" ? v : JSON.stringify(v, null, 2) }]
+  });
+
+  const tools = [
+    {
+      name: "get_recognition_ranking",
+      description: "Trackora で認識された楽曲の、全ユーザー合計の認識回数ランキング（上位20件）を取得する。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          period: { type: "string", enum: ["all", "month"], description: "all = 累計 / month = 今月", default: "all" }
+        }
+      },
+      annotations: { readOnlyHint: true },
+      execute: async ({ period } = {}) => {
+        const p = period === "month" ? "month" : "all";
+        try {
+          const res  = await fetch(`${WORKER_URL}cloud/ranking?period=${p}`);
+          const json = await res.json();
+          return asText(json.success ? json.ranking : { error: json.error || "ranking unavailable" });
+        } catch (err) {
+          return asText({ error: String(err?.message ?? err) });
+        }
+      }
+    },
+    {
+      name: "lookup_track_metadata",
+      description: "曲名とアーティスト名から、MusicBrainz の詳細メタデータ（ISRC・ジャンル・リリース・作曲者など）を取得する。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          title:  { type: "string", description: "曲名" },
+          artist: { type: "string", description: "アーティスト名" }
+        },
+        required: ["title", "artist"]
+      },
+      annotations: { readOnlyHint: true },
+      execute: async ({ title, artist } = {}) => {
+        if (!title || !artist) return asText({ error: "title and artist are required" });
+        try {
+          let r = _cacheGet("mb", title, artist);          // 既存のセッションキャッシュを再利用
+          if (!r) {
+            const res  = await fetch(`${WORKER_URL}musicbrainz`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ title, artist })
+            });
+            const json = await res.json();
+            if (!json.success) return asText({ error: json.error || "not found" });
+            r = json.recording;
+            _cacheSet("mb", title, artist, r);
+          }
+          return asText({
+            id: r.id, title: r.title, artist: r.artist, durationMs: r.duration ?? null,
+            isrcs: r.isrcs || [], genres: (r.genres || []).map(g => g.name),
+            release: { title: r.release_title ?? null, date: r.release_date ?? null, country: r.release_country ?? null },
+            composers: (r.works || []).flatMap(w => w.composers || []),
+            lyricists: (r.works || []).flatMap(w => w.lyricists || []),
+            musicbrainzUrl: r.id ? `https://musicbrainz.org/recording/${r.id}` : null
+          });
+        } catch (err) {
+          return asText({ error: String(err?.message ?? err) });
+        }
+      }
+    },
+    {
+      name: "get_current_recognition",
+      description: "いま画面に表示されている楽曲認識の結果（最有力候補と他の候補）を返す。まだ認識していなければ空を返す。",
+      inputSchema: { type: "object", properties: {} },
+      annotations: { readOnlyHint: true },
+      execute: async () => asText({
+        best: currentTrackInfo
+          ? { title: currentTrackInfo.title, artist: currentTrackInfo.artist, album: currentTrackInfo.album,
+              releaseDate: currentTrackInfo.releaseDate, genre: currentTrackInfo.genre, isrc: currentTrackInfo.isrc }
+          : null,
+        candidates: (_candidateList || []).map((m, i) => ({
+          rank: i + 1, title: m.title, artist: m.artists?.[0]?.name || "",
+          album: m.album?.name || "", acrcloudScore: m.score ?? null
+        }))
+      })
+    },
+    {
+      name: "search_local_history",
+      description: "このブラウザに保存された認識履歴を、曲名・アーティスト名で検索する（新しい順）。履歴の保存に同意していない場合は空。",
+      inputSchema: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "曲名またはアーティスト名の一部（空なら全件の新しい順）" },
+          limit: { type: "integer", minimum: 1, maximum: 100, default: 20 }
+        }
+      },
+      annotations: { readOnlyHint: true },
+      execute: ({ query, limit } = {}) => new Promise((resolve) => {
+        if (!db) return resolve(asText({ error: "history is not enabled (functional-cookie consent required)" }));
+        const q   = String(query || "").toLowerCase();
+        const max = Math.min(Math.max(parseInt(limit, 10) || 20, 1), 100);
+        const items = [];
+        db.transaction(STORE, "readonly").objectStore(STORE).openCursor(null, "prev").onsuccess = (e) => {
+          const c = e.target.result;
+          if (c && items.length < max) {
+            const it = c.value;
+            if (!q || it.title?.toLowerCase().includes(q) || it.artist?.toLowerCase().includes(q)) {
+              items.push({
+                title: it.title, artist: it.artist, confidence: it.confidence,
+                recognizedAt: new Date(it.time).toISOString(), starred: !!it.starred
+              });
+            }
+            c.continue();
+          } else {
+            resolve(asText(items));
+          }
+        };
+      })
+    }
+  ];
+
+  tools.forEach((tool) => {
+    try {
+      const r = mc.registerTool(tool, { signal: _webMcpAbort.signal });
+      if (r && typeof r.catch === "function") r.catch((err) => console.warn("[WebMCP]", tool.name, err));
+    } catch (err) {
+      console.warn("[WebMCP] registerTool failed:", tool.name, err);
+    }
+  });
+}
+
 /* ========= 初期化 ========= */
 document.addEventListener('DOMContentLoaded', function() {
 
@@ -4099,6 +4241,9 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // デバッグパネル初期化
     initDebugPanel();
+
+    // WebMCP: サイトのツールを AI エージェントへ公開（対応ブラウザのみ）
+    registerWebMcpTools();
 
     // グローバル関数を公開
     window.toggleArtSize = toggleArtSize;

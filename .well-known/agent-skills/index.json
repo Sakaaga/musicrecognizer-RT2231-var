@@ -13,21 +13,28 @@
       "type": "openapi",
       "description": "OpenAPI 3.0 specification for all Trackora Worker endpoints.",
       "url": "/openapi.json",
-      "sha256": "04efdfb33d129bf9f8046b9ef75200a0250b6b0ac17e4150364d22baa32b96b6"
+      "sha256": "7b6546d08649af320901122aebe2094bee4b0e44cf97eb8e79499c4247f62957"
     },
     {
       "name": "mcp-server-card",
       "type": "mcp-server-card",
       "description": "MCP Server Card describing all tools exposed by the Trackora Cloudflare Worker.",
       "url": "/.well-known/mcp/server-card.json",
-      "sha256": "3aff77587c9fca9dc1b7cc3f56b5d4cd5eece10b16b0f2227bc71bd97cfb3598"
+      "sha256": "5ac09001cca4badeda45d26e84816b18643b7a22ae9e6a999694938ba575d023"
     },
     {
       "name": "robots-txt",
       "type": "robots-txt",
       "description": "robots.txt with explicit rules for AI and search crawlers, and Content-Signal directives.",
       "url": "/robots.txt",
-      "sha256": "95541711a72bc7df9e98f9d3ea8e0784da2749276bc9cf7d8b6aa1127ccbd374"
+      "sha256": "30812bf5226bfeb37fd823d4dcba75c4fd142cda9fce274d3f3b96ab921234bc"
+    },
+    {
+      "name": "ai-catalog",
+      "type": "ai-catalog",
+      "description": "ARD (Agentic Resource Discovery) manifest listing the Trackora MCP server card and OpenAPI spec.",
+      "url": "/.well-known/ai-catalog.json",
+      "sha256": "17a098f77496aad6107b50a415b4fd9b624e8c47d8c78c994c3732a70b0331bd"
     }
   ]
 }

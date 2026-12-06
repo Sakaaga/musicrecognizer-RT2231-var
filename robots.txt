@@ -98,4 +98,5 @@ Disallow: /
 # ai-input=yes   : AI の回答生成への入力利用 OK
 Content-Signal: ai-train=no, search=yes, ai-input=yes
 
+Agentmap: https://trackora.sakaaga.cc/.well-known/ai-catalog.json
 Sitemap: https://trackora.sakaaga.cc/sitemap.xml

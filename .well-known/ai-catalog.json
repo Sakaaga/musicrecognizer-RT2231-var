@@ -1,0 +1,34 @@
+{
+  "specVersion": "1.0",
+  "host": {
+    "displayName": "Trackora",
+    "identifier": "did:web:trackora.sakaaga.cc"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:trackora.sakaaga.cc:server:trackora",
+      "displayName": "Trackora Music Recognition (MCP Server Card)",
+      "type": "application/mcp-server-card+json",
+      "url": "https://trackora.sakaaga.cc/.well-known/mcp/server-card.json",
+      "representativeQueries": [
+        "identify the song in this audio clip",
+        "what song is this recording",
+        "get MusicBrainz metadata and ISRC for a track",
+        "show the most recognized songs this month",
+        "find the YouTube music video for a song"
+      ]
+    },
+    {
+      "identifier": "urn:air:trackora.sakaaga.cc:api:trackora-openapi",
+      "displayName": "Trackora Music Recognition API (OpenAPI)",
+      "type": "application/openapi+json",
+      "url": "https://trackora.sakaaga.cc/openapi.json",
+      "representativeQueries": [
+        "recognize music from an audio file via HTTP API",
+        "fetch Spotify or iTunes track details by title and artist",
+        "get the global song recognition ranking",
+        "fetch a Wikipedia summary for an artist"
+      ]
+    }
+  ]
+}

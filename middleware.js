@@ -79,6 +79,7 @@ Cloudflare Pages (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 - **API**: https://acrcloud.shirokuma0822.workers.dev/
 - **MCP Server Card**: https://trackora.sakaaga.cc/.well-known/mcp/server-card.json
 - **API Catalog**: https://trackora.sakaaga.cc/.well-known/api-catalog
+- **AI Catalog (ARD)**: https://trackora.sakaaga.cc/.well-known/ai-catalog.json
 `;
 
 export default function middleware(request) {

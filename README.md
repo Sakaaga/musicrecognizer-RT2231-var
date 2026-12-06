@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.6.0`
+# 🎵 Trackora `v3.7.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -526,6 +526,29 @@ CookieYes の同意に連動させます（v3.5.0）。
 - CookieYes のダッシュボードで、バナーのクッキーポリシーのリンク先を上記URLに設定してください
 - 一覧・説明は `main.js` の実際の保存内容（IndexedDB / Local Storage / Cache Storage / Cookie）に合わせています。保存項目を増減したら、ポリシーも更新してください
 
+## AI エージェント対応（ARD / WebMCP / DNS-AID）
+
+v3.7.0 で、AI エージェントがサイトの機能を見つけて使えるようにしました。
+
+| 仕組み | 場所 | 内容 |
+|---|---|---|
+| ARD マニフェスト | `/.well-known/ai-catalog.json` | MCP サーバーカード・OpenAPI を `entries` で公開（各 2〜5 件の `representativeQueries`）。`Content-Type: application/json` / `Access-Control-Allow-Origin: *`。`robots.txt` の `Agentmap:`、`<link rel="ai-catalog">`、`Link` ヘッダーからも発見可能 |
+| WebMCP | `main.js` の `registerWebMcpTools()` | `document.modelContext.registerTool()`（古い Chrome は `navigator.modelContext`）でツールを登録。`get_recognition_ranking` / `lookup_track_metadata` / `get_current_recognition` / `search_local_history`（すべて読み取り専用） |
+| DNS-AID | Cloudflare DNS（コード外） | 下記の SVCB レコードと DNSSEC |
+
+### DNS-AID の設定（Cloudflare ダッシュボード）
+
+DNS → レコード で追加します。
+
+| タイプ | 名前 | 値 |
+|---|---|---|
+| SVCB | `_index._agents.trackora` | 優先度 `1` / ターゲット `trackora.sakaaga.cc` / 値 `alpn="h2" port=443 mandatory=alpn,port` |
+| TXT | `_catalog._agents.trackora` | `url=https://trackora.sakaaga.cc/.well-known/ai-catalog.json` |
+
+- 検証が親ドメイン基準の場合に備えて、同じ内容を `_index._agents`（`sakaaga.cc` 直下）にも作ると確実です。
+- **DNSSEC**: DNS → 設定 → DNSSEC を有効化し、表示された DS レコードを、ドメインのレジストラ（`.cc`）に登録します。レジストラが DS に未対応なら、先に確認してください。ゾーン全体（`sakaaga.cc` 配下すべて）に効きます。
+- 検証: `POST https://isitagentready.com/api/scan` に `{"url": "https://trackora.sakaaga.cc"}`
+
 ## 環境変数
 
 | 変数名 | 必須 | 用途 |
@@ -638,6 +661,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.4.1** | **同意撤回（revoke）に対応**。CookieYes で analytics / functional の同意が外れたら、クラウド自動同期を停止し、履歴の新規記録・クラウド送信（`addHistory` / `syncToCloud` / `autoSyncFromCloud`）を止める。既存データは削除しない。再同意で再開。 |
 | **v3.5.0** | **CookieYes ⇄ Cloudflare Zaraz 同意連携**（`zaraz.consent.set` ブリッジ・用途は名前/IDで対応）。GTM スニペットに `gtm.start` / `gtm.js` 起動イベントを追加（All Pages トリガー＝GA4 の発火に必要）。`sw.js` に `/cdn-cgi/` のキャッシュ除外を追加。 |
 | **v3.6.0** | **クッキーポリシーページ（日本語 / English）を追加**（`cookie-policy.html`）。フッターにリンクと「クッキー設定」ボタンを追加。sitemap / vercel.json の rewrite / sw.js のシェルに登録。ポリシーページでも GTM・CookieYes を読み込み、同意設定を変更可能に。 |
+| **v3.7.0** | **AI エージェント対応**。ARD マニフェスト（`/.well-known/ai-catalog.json`・Agentmap・`rel="ai-catalog"`）、WebMCP ツール 4 種（ランキング / MusicBrainz 検索 / 現在の認識結果 / ローカル履歴検索）を追加。DNS-AID（SVCB・DNSSEC）の設定手順を README に追記。 |
 
 ---
 
