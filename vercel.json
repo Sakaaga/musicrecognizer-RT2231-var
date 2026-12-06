@@ -3,6 +3,10 @@
     {
       "source": "/",
       "destination": "/index.html"
+    },
+    {
+      "source": "/cookie-policy",
+      "destination": "/cookie-policy.html"
     }
   ],
   "headers": [

@@ -3067,3 +3067,71 @@ body.dark .compare-field-label { background: var(--bg-surface); }
 @media (max-width: 680px) {
   .status-badge-link { display: none; } /* モバイルではタイトルとの兼ね合いで非表示 */
 }
+
+/* ============================================================
+   v3.6.0 追加スタイル — フッター / クッキーポリシーページ
+============================================================ */
+.site-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 18px 36px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--txt-muted);
+}
+.site-footer-links { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+@media (max-width: 680px) { .site-footer { padding: 16px 20px; } }
+
+/* --- ポリシーページ --- */
+.policy-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 14px; }
+.policy-back { font-size: 14px; }
+.policy-title-en, .policy-back-en { display: none; }
+body[data-lang="en"] .policy-title-ja,
+body[data-lang="en"] .policy-back-ja { display: none; }
+body[data-lang="en"] .policy-title-en,
+body[data-lang="en"] .policy-back-en { display: inline; }
+/* 言語セクションの出し分け（JS 無効時は両方表示） */
+body[data-lang="ja"] [data-lang-section="en"],
+body[data-lang="en"] [data-lang-section="ja"] { display: none; }
+
+.policy-article { line-height: 1.8; }
+.policy-article p, .policy-article li { font-size: 14px; color: var(--txt-secondary); }
+.policy-article ul { padding-left: 1.4em; margin: 8px 0 14px; }
+.policy-article h2 {
+  margin: 30px 0 10px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--txt-primary);
+}
+.policy-article .policy-meta + h2 { margin-top: 18px; }
+.policy-article h3 {
+  margin: 20px 0 10px;
+  font-size: 0.95rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--txt-secondary);
+}
+.policy-article h3::after { display: none; }
+.policy-article code {
+  background: var(--bg-deep);
+  border: 1px solid var(--border);
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  font-size: 12px;
+  word-break: break-all;
+}
+.policy-meta { font-size: 12px !important; color: var(--txt-muted) !important; margin: 0; }
+.policy-table-wrap { overflow-x: auto; margin: 8px 0 14px; }
+.policy-table { border-collapse: collapse; width: 100%; font-size: 13px; }
+.policy-table th, .policy-table td {
+  border: 1px solid var(--border);
+  padding: 8px 10px;
+  text-align: left;
+  vertical-align: top;
+  color: var(--txt-secondary);
+}
+.policy-table thead th { background: var(--bg-deep); font-weight: 700; color: var(--txt-primary); white-space: nowrap; }

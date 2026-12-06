@@ -74,6 +74,7 @@ Cloudflare Pages (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 ## Links
 
 - **App**: https://trackora.sakaaga.cc/
+- **Cookie Policy**: https://trackora.sakaaga.cc/cookie-policy.html
 - **Source**: https://github.com/Sakaaga/musicrecognizer-RT2231-var
 - **API**: https://acrcloud.shirokuma0822.workers.dev/
 - **MCP Server Card**: https://trackora.sakaaga.cc/.well-known/mcp/server-card.json

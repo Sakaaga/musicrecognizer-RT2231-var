@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.5.0`
+# 🎵 Trackora `v3.6.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -519,6 +519,13 @@ CookieYes の同意に連動させます（v3.5.0）。
 - **用途ID の確認**: ブラウザのコンソールで `zaraz.consent.purposes`
 - `sw.js` は `/cdn-cgi/`（Zaraz 配信）をキャッシュ対象外にしています。
 
+## クッキーポリシー
+
+- 公開ページ: `https://trackora.sakaaga.cc/cookie-policy.html`（`#ja` / `#en` で日本語・英語を切替。指定がなければブラウザの言語で判定）
+- トップページ下部のフッターからリンク。「クッキー設定」ボタン（`cky-banner-element`）で CookieYes の同意設定を再表示
+- CookieYes のダッシュボードで、バナーのクッキーポリシーのリンク先を上記URLに設定してください
+- 一覧・説明は `main.js` の実際の保存内容（IndexedDB / Local Storage / Cache Storage / Cookie）に合わせています。保存項目を増減したら、ポリシーも更新してください
+
 ## 環境変数
 
 | 変数名 | 必須 | 用途 |
@@ -630,6 +637,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.4.0** | **同意管理を Cookiebot → CookieYes（GTM 経由）に置換**。`main.js` の同意ゲートを `cookieyes_consent_update` / `cookieyes_banner_load` / `getCkyConsent()` ベースに書き換え、GTM の非同期読み込みを待つポーリングを追加。CookieYes が読み込み済みで未同意の場合は初期化しない（読み込まれない環境のみ 8 秒後フォールバック）。`sw.js` の外部バイパスに cookieyes.com / googletagmanager.com を追加。 |
 | **v3.4.1** | **同意撤回（revoke）に対応**。CookieYes で analytics / functional の同意が外れたら、クラウド自動同期を停止し、履歴の新規記録・クラウド送信（`addHistory` / `syncToCloud` / `autoSyncFromCloud`）を止める。既存データは削除しない。再同意で再開。 |
 | **v3.5.0** | **CookieYes ⇄ Cloudflare Zaraz 同意連携**（`zaraz.consent.set` ブリッジ・用途は名前/IDで対応）。GTM スニペットに `gtm.start` / `gtm.js` 起動イベントを追加（All Pages トリガー＝GA4 の発火に必要）。`sw.js` に `/cdn-cgi/` のキャッシュ除外を追加。 |
+| **v3.6.0** | **クッキーポリシーページ（日本語 / English）を追加**（`cookie-policy.html`）。フッターにリンクと「クッキー設定」ボタンを追加。sitemap / vercel.json の rewrite / sw.js のシェルに登録。ポリシーページでも GTM・CookieYes を読み込み、同意設定を変更可能に。 |
 
 ---
 
