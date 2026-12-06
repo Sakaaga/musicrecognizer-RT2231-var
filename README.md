@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.7.1`
+# 🎵 Trackora `v3.7.2`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -663,6 +663,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.6.0** | **クッキーポリシーページ（日本語 / English）を追加**（`cookie-policy.html`）。フッターにリンクと「クッキー設定」ボタンを追加。sitemap / vercel.json の rewrite / sw.js のシェルに登録。ポリシーページでも GTM・CookieYes を読み込み、同意設定を変更可能に。 |
 | **v3.7.0** | **AI エージェント対応**。ARD マニフェスト（`/.well-known/ai-catalog.json`・Agentmap・`rel="ai-catalog"`）、WebMCP ツール 4 種（ランキング / MusicBrainz 検索 / 現在の認識結果 / ローカル履歴検索）を追加。DNS-AID（SVCB・DNSSEC）の設定手順を README に追記。 |
 | **v3.7.1** | **クッキーポリシー（日英）に Cloudflare Observatory / Web Analytics（実ユーザー計測、クッキー・Local Storage 不使用）を追記**。最終更新日と対象バージョンを更新。 |
+| **v3.7.2** | **クッキーポリシーの Cloudflare Observatory（RUM）の文面を確定形に変更**し、EU 圏のアクセスは計測対象外（EU 除外設定）と明記（日英）。 |
 
 ---
 
