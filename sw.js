@@ -1,5 +1,5 @@
 /**
- * Service Worker — 音楽認識ツール v3.7.0
+ * Service Worker — 音楽認識ツール v3.7.1
  *
  * キャッシュ戦略:
  *   - Shell（HTML / CSS / JS）: Cache First → オフラインでも起動可能
@@ -9,7 +9,7 @@
  * キャッシュ名にバージョンを含める。デプロイ時にバージョンを上げれば古いキャッシュを自動削除。
  */
 
-const CACHE_VERSION = "v3.7.0";
+const CACHE_VERSION = "v3.7.1";
 const SHELL_CACHE   = `shell-${CACHE_VERSION}`;
 const ASSET_CACHE   = `assets-${CACHE_VERSION}`;
 
