@@ -1,15 +1,16 @@
 /**
- * Service Worker — 音楽認識ツール v3.7.2
+ * Service Worker — 音楽認識ツール v3.7.3
  *
  * キャッシュ戦略:
- *   - Shell（HTML / CSS / JS）: Cache First → オフラインでも起動可能
+ *   - Shell（HTML / CSS / JS）: Network First → 常に最新を取得。オフライン時はキャッシュで起動可能
+ *       （デプロイ後に古いページが残らないようにするため。4 秒応答がなければキャッシュを返す）
  *   - 外部 API リクエスト（Worker / ACRCloud）: Network Only（認識は常にオンライン必須）
  *   - アセット（画像）: Stale While Revalidate
  *
  * キャッシュ名にバージョンを含める。デプロイ時にバージョンを上げれば古いキャッシュを自動削除。
  */
 
-const CACHE_VERSION = "v3.7.2";
+const CACHE_VERSION = "v3.7.3";
 const SHELL_CACHE   = `shell-${CACHE_VERSION}`;
 const ASSET_CACHE   = `assets-${CACHE_VERSION}`;
 
@@ -39,6 +40,47 @@ const BYPASS_PATTERNS = [
   /\/cdn-cgi\//,   // Cloudflare Zaraz 等（同一オリジン配信）
   /googletagmanager\.com\//,
 ];
+
+/** シェルのパス一覧（pathname の完全一致で判定。"./" は "/" になる） */
+const SHELL_PATHS = new Set([
+  ...SHELL_FILES.map(f => new URL(f, self.location.href).pathname),
+  "/cookie-policy",   // vercel.json の rewrite 先
+]);
+
+/** 応答が ms 以内に返らなければ reject する fetch（フォールバック用。通信自体は継続） */
+function fetchWithTimeout(request, ms) {
+  return Promise.race([
+    fetch(request),
+    new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), ms)),
+  ]);
+}
+
+/**
+ * Network First: 最新を取得してキャッシュを更新する。
+ *   - キャッシュがない（初回）: 応答を待つ
+ *   - キャッシュがある: 4 秒以内に取得できなければ、またはオフラインならキャッシュを返す
+ * クエリ（?gtm_debug 等）は無視し、同じキャッシュキーに保存する。
+ */
+async function networkFirst(request, url) {
+  const key    = url.origin + url.pathname;
+  const cached = await caches.match(key);
+
+  const fetchAndCache = async (ms) => {
+    const res = ms ? await fetchWithTimeout(request, ms) : await fetch(request);
+    if (res.ok) {
+      const clone = res.clone();
+      caches.open(SHELL_CACHE).then(c => c.put(key, clone));
+    }
+    return res;
+  };
+
+  if (!cached) return fetchAndCache();
+  try {
+    return await fetchAndCache(4000);
+  } catch {
+    return cached;
+  }
+}
 
 // ─── インストール ─────────────────────────────────────
 self.addEventListener("install", event => {
@@ -73,20 +115,9 @@ self.addEventListener("fetch", event => {
   // 外部 API はバイパス
   if (BYPASS_PATTERNS.some(p => p.test(request.url))) return;
 
-  // シェルファイル → Cache First
-  if (SHELL_FILES.some(f => url.pathname.endsWith(f.replace("./", ""))) || url.pathname === "/") {
-    event.respondWith(
-      caches.match(request).then(cached => {
-        const network = fetch(request).then(res => {
-          if (res.ok) {
-            const clone = res.clone();
-            caches.open(SHELL_CACHE).then(c => c.put(request, clone));
-          }
-          return res;
-        });
-        return cached || network;
-      })
-    );
+  // シェルファイル（同一オリジンのみ） → Network First
+  if (url.origin === self.location.origin && SHELL_PATHS.has(url.pathname)) {
+    event.respondWith(networkFirst(request, url));
     return;
   }
 

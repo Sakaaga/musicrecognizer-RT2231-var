@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.7.2";
+const APP_VERSION = "3.7.3";
 
 /* ========= クラウド同期 設定 ========= */
 /**

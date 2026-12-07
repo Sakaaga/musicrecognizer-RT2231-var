@@ -2,7 +2,7 @@
   "$schema": "https://github.com/modelcontextprotocol/modelcontextprotocol/raw/main/schema/server-card.schema.json",
   "serverInfo": {
     "name": "Trackora — Music Recognition API",
-    "version": "3.7.2",
+    "version": "3.7.3",
     "description": "Cloudflare Worker that proxies ACRCloud, MusicBrainz, iTunes, YouTube, Wikipedia and Spotify for music recognition and metadata enrichment."
   },
   "transport": {
