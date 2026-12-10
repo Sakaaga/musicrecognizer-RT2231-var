@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.7.3`
+# 🎵 Trackora `v3.7.4`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -490,7 +490,7 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 ## 同意管理（CookieYes）
 
-同意管理は **CookieYes** を **GTM（`GTM-N834PZGB`）経由**で読み込みます（v3.4.0 で Cookiebot から移行）。
+同意管理は **CookieYes** を **GTM（`GTM-N3LSJNGV`）経由**で読み込みます（v3.4.0 で Cookiebot から移行）。
 
 - **コード側**（`main.js`）: IndexedDB・クラウド同期・`cloud_user_id` の生成は、
   `analytics` または `functional` カテゴリへの同意後に開始。
@@ -665,6 +665,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.7.1** | **クッキーポリシー（日英）に Cloudflare Observatory / Web Analytics（実ユーザー計測、クッキー・Local Storage 不使用）を追記**。最終更新日と対象バージョンを更新。 |
 | **v3.7.2** | **クッキーポリシーの Cloudflare Observatory（RUM）の文面を確定形に変更**し、EU 圏のアクセスは計測対象外（EU 除外設定）と明記（日英）。 |
 | **v3.7.3** | **Service Worker をネットワーク優先に変更**。シェル（HTML / CSS / JS）を常に最新取得し、オフライン時・4 秒無応答時のみキャッシュを返す（デプロイ後に古いページが残る問題を解消）。シェル判定が `endsWith("")` で同一オリジンの全 GET に一致していた不具合を、pathname の完全一致に修正。 |
+| **v3.7.4** | **GTM コンテナを `GTM-N3LSJNGV` に変更**（旧 `GTM-N834PZGB`）。Consent Mode v2 の default（全 denied）と `gtm.start` / `gtm.js` 起動イベントは維持。※ 新コンテナ側で CookieYes CMP タグ（Consent Initialization）と Google タグ（`G-YJPP3ZHDNG`）の設定・公開が必要。 |
 
 ---
 
