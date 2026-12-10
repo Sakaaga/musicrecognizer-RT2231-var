@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.7.4`
+# 🎵 Trackora `v3.7.5`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
@@ -498,6 +498,8 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
   CookieYes が読み込まれない場合（広告ブロッカー等）のみ、8 秒後にフォールバックして初期化します。
   同意が撤回されると、クラウド自動同期と履歴の新規記録を停止します（既存データは削除せず、再同意で再開）。
 - **Consent Mode v2**: `index.html` で default を全 `denied` に設定し、CookieYes が同意に応じて update を送ります。
+- **計測構成（現行）**: GTM コンテナ `GTM-N3LSJNGV`（`index.html` / `cookie-policy.html` に埋め込み）→ Google タグ → GA4 測定 ID `G-5FER8J5KWF`（新アカウント。旧 `G-YJPP3ZHDNG` は使用しない）。
+  CookieYes CMP タグは Consent Initialization で発火し、同意のデフォルトは全 `denied`、バナーでの同意後に `granted` へ更新されます。
 - **ダッシュボード側の設定**（コードでは行わない）:
   1. CookieYes: ドメイン `trackora.sakaaga.cc` を登録、バナーを設定、Google Consent Mode を有効化
   2. GTM: コミュニティテンプレートの「CookieYes CMP」タグを追加し、トリガーを **Consent Initialization – All Pages** に設定
@@ -665,7 +667,8 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.7.1** | **クッキーポリシー（日英）に Cloudflare Observatory / Web Analytics（実ユーザー計測、クッキー・Local Storage 不使用）を追記**。最終更新日と対象バージョンを更新。 |
 | **v3.7.2** | **クッキーポリシーの Cloudflare Observatory（RUM）の文面を確定形に変更**し、EU 圏のアクセスは計測対象外（EU 除外設定）と明記（日英）。 |
 | **v3.7.3** | **Service Worker をネットワーク優先に変更**。シェル（HTML / CSS / JS）を常に最新取得し、オフライン時・4 秒無応答時のみキャッシュを返す（デプロイ後に古いページが残る問題を解消）。シェル判定が `endsWith("")` で同一オリジンの全 GET に一致していた不具合を、pathname の完全一致に修正。 |
-| **v3.7.4** | **GTM コンテナを `GTM-N3LSJNGV` に変更**（旧 `GTM-N834PZGB`）。Consent Mode v2 の default（全 denied）と `gtm.start` / `gtm.js` 起動イベントは維持。※ 新コンテナ側で CookieYes CMP タグ（Consent Initialization）と Google タグ（`G-YJPP3ZHDNG`）の設定・公開が必要。 |
+| **v3.7.4** | **GTM コンテナを `GTM-N3LSJNGV` に変更**（旧 `GTM-N834PZGB`）。Consent Mode v2 の default（全 denied）と `gtm.start` / `gtm.js` 起動イベントは維持。※ 新コンテナ側で CookieYes CMP タグ（Consent Initialization）と Google タグ（`G-5FER8J5KWF`）の設定・公開が必要。 |
+| **v3.7.5** | **README の GA4 測定 ID を現行の `G-5FER8J5KWF` に更新**（GTM コンテナ切り替えに伴い GA4 も新アカウントへ移行）。同意管理の節に現行の計測構成を追記。 |
 
 ---
 
