@@ -3,13 +3,13 @@
   "info": {
     "title": "Trackora Music Recognition API",
     "description": "Cloudflare Worker that proxies ACRCloud fingerprinting and enriches results with MusicBrainz, iTunes, YouTube, Wikipedia and Spotify metadata.",
-    "version": "3.7.5",
+    "version": "3.7.6",
     "contact": {
       "url": "https://github.com/Sakaaga/musicrecognizer-RT2231-var"
     },
     "license": {
       "name": "MIT",
-      "url": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE.md"
+      "url": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE"
     }
   },
   "servers": [
@@ -271,11 +271,62 @@
         }
       }
     },
+    "/spotify/playlist": {
+      "post": {
+        "tags": ["spotify"],
+        "summary": "List tracks in the Trackora playlist",
+        "description": "Return the tracks of the user's 'Trackora' Spotify playlist (requires a user access token from the OAuth flow).",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": ["access_token"],
+                "properties": {
+                  "access_token": { "type": "string" }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Playlist tracks",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success":      { "type": "boolean" },
+                    "playlist_url": { "type": "string", "format": "uri" },
+                    "total":        { "type": "integer" },
+                    "tracks": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id":          { "type": "string" },
+                          "name":        { "type": "string" },
+                          "artist":      { "type": "string" },
+                          "artwork":     { "type": "string", "format": "uri" },
+                          "duration_ms": { "type": "integer" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/spotify/playlist/add": {
       "post": {
         "tags": ["spotify"],
         "summary": "Add track to Spotify playlist",
-        "description": "Add a track to the user's '音楽認識ツール' playlist. Creates the playlist if it does not exist.",
+        "description": "Add a track to the user's 'Trackora' playlist. Creates the playlist if it does not exist.",
         "requestBody": {
           "required": true,
           "content": {

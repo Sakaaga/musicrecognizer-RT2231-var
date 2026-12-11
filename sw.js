@@ -1,5 +1,5 @@
 /**
- * Service Worker — 音楽認識ツール v3.7.5
+ * Service Worker — Trackora v3.7.6
  *
  * キャッシュ戦略:
  *   - Shell（HTML / CSS / JS）: Network First → 常に最新を取得。オフライン時はキャッシュで起動可能
@@ -10,7 +10,7 @@
  * キャッシュ名にバージョンを含める。デプロイ時にバージョンを上げれば古いキャッシュを自動削除。
  */
 
-const CACHE_VERSION = "v3.7.5";
+const CACHE_VERSION = "v3.7.6";
 const SHELL_CACHE   = `shell-${CACHE_VERSION}`;
 const ASSET_CACHE   = `assets-${CACHE_VERSION}`;
 

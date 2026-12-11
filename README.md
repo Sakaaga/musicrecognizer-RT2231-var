@@ -1,7 +1,7 @@
-# 🎵 Trackora `v3.7.5`
+# 🎵 Trackora `v3.7.6`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
-Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキシ）の無料プランで動作します。
+Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。
 
 ---
 
@@ -49,10 +49,20 @@ Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキ�
 ## ファイル構成
 
 ```text
-├── index-stable.html   ページ本体（HTML 構造）
-├── style.css           全スタイル（ダーク / ライトモード対応）
-├── main-stable.js      フロントエンドロジック全体
-└── worker.js           Cloudflare Workers（API プロキシ）
+├── index.html            ページ本体（HTML 構造）
+├── cookie-policy.html    クッキーポリシー（日本語 / English）
+├── style.css             全スタイル（ダーク / ライトモード対応）
+├── main.js               フロントエンドロジック全体
+├── sw.js                 Service Worker（オフライン対応・ネットワーク優先）
+├── spotify-callback.html Spotify OAuth コールバック
+├── middleware.js         Vercel Edge Middleware（Markdown for Agents）
+├── vercel.json           ヘッダー・rewrite 設定
+├── manifest.json         PWA マニフェスト
+├── openapi.json          Worker API の OpenAPI 仕様
+├── robots.txt / sitemap.xml
+├── .well-known/          api-catalog / ai-catalog.json（ARD）/ mcp/server-card.json / agent-skills/index.json
+├── .github/              Dependabot（GitHub Actions の自動更新）
+└── worker.js             Cloudflare Worker（API プロキシ。このリポジトリ外・Cloudflare ダッシュボードで管理）
 ```
 
 ---
@@ -60,7 +70,7 @@ Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキ�
 ## 動作環境
 
 - モダンブラウザ（Chrome / Firefox / Safari / Edge 等 最新版）
-- Cloudflare 無料プラン（Workers・Pages）
+- Cloudflare 無料プラン（Workers・D1）と Vercel（静的ホスティング）
 - Web Audio API 対応デバイス（録音機能を使う場合）
 
 ---
@@ -73,14 +83,14 @@ Cloudflare Pages（フロントエンド）+ Cloudflare Workers（API プロキ�
 2. Worker を作成し `worker.js` の内容を貼り付けてデプロイ
 3. **設定 → 変数** から環境変数を追加（暗号化あり）→ [環境変数](#環境変数) 参照
 
-### 2. Cloudflare Pages にフロントエンドをデプロイ
+### 2. Vercel にフロントエンドをデプロイ
 
-1. **Workers & Pages** → 「アプリケーションを作成」→「Pages」→「ファイルをアップロード」
-2. `index-stable.html` / `style.css` / `main-stable.js` の 3 ファイルをアップロード
+1. このリポジトリを Vercel にインポート（Framework Preset: Other、ビルドコマンドなし）
+2. `main` ブランチへの push で自動デプロイされます
 
 ### 3. Worker URL を設定
 
-`main-stable.js` 冒頭の `WORKER_URL` を Worker の URL に変更します。
+`main.js` 冒頭の `WORKER_URL` を Worker の URL に変更します。
 
 ```js
 const WORKER_URL = "https://your-worker.your-subdomain.workers.dev/";
@@ -468,6 +478,7 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 | `/spotify` | POST | JSON `{ title, artist, track_id? }` | Spotify Web API トラック情報取得（Client Credentials フロー） |
 | `/spotify/auth` | GET | クエリ `redirect_uri` | Spotify OAuth 認可 URL を返す |
 | `/spotify/callback` | POST | JSON `{ code, redirect_uri }` | 認可コードをアクセストークンに交換 |
+| `/spotify/playlist` | POST | JSON `{ access_token }` | プレイリスト「Trackora」の曲一覧を取得 |
 | `/spotify/playlist/add` | POST | JSON `{ access_token, title, artist, track_uri? }` | プレイリスト「Trackora」に楽曲を追加 |
 | `/cloud/sync` | POST | JSON `{ user_id, title, artist, album?, genre?, isrc?, confidence, recognized_at }` | D1 に認識履歴を保存 |
 | `/cloud/history` | POST | JSON `{ user_id, limit? }` | 自分の履歴を D1 から取得 |
@@ -594,7 +605,7 @@ DNS → レコード で追加します。
 ## アーキテクチャ
 
 ```text
-ブラウザ（Cloudflare Pages）
+ブラウザ（Vercel で配信）
   │
   ├─ 音声前処理（Web Audio API）
   │     trimming → mono mixdown → downsample → 16-bit PCM WAV encode
@@ -612,6 +623,7 @@ DNS → レコード で追加します。
         ├─ /youtube      → googleapis.com/youtube/v3/search
         ├─ /wikipedia    → wikidata.org → {ja|en}.wikipedia.org/api/rest_v1
         ├─ /spotify      → accounts.spotify.com（トークン）→ api.spotify.com/v1/tracks または /search
+        ├─ /cloud/*      → Cloudflare D1（クラウド同期・ランキング）
 ```
 
 Worker は CORS ヘッダーを付与することで、ブラウザから直接呼べない外部 API へのリクエストをプロキシします。API キー・シークレットは Worker の環境変数に格納されるため、ブラウザには一切漏洩しません。
@@ -669,12 +681,13 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.7.3** | **Service Worker をネットワーク優先に変更**。シェル（HTML / CSS / JS）を常に最新取得し、オフライン時・4 秒無応答時のみキャッシュを返す（デプロイ後に古いページが残る問題を解消）。シェル判定が `endsWith("")` で同一オリジンの全 GET に一致していた不具合を、pathname の完全一致に修正。 |
 | **v3.7.4** | **GTM コンテナを `GTM-N3LSJNGV` に変更**（旧 `GTM-N834PZGB`）。Consent Mode v2 の default（全 denied）と `gtm.start` / `gtm.js` 起動イベントは維持。※ 新コンテナ側で CookieYes CMP タグ（Consent Initialization）と Google タグ（`G-5FER8J5KWF`）の設定・公開が必要。 |
 | **v3.7.5** | **README の GA4 測定 ID を現行の `G-5FER8J5KWF` に更新**（GTM コンテナ切り替えに伴い GA4 も新アカウントへ移行）。同意管理の節に現行の計測構成を追記。 |
+| **v3.7.6** | **不具合修正・整備**。`escapeHtml` が引用符もエスケープするよう修正し、`shareTrack` / プレイリスト追加 / YouTube 切替のインライン `onclick` への文字列埋め込みを data 属性に変更（XSS・構文崩れ対策）。履歴復元時にストリーミングリンクが描画されない不具合、コピーボタンが履歴復元カードで空になる不具合、Esc で比較モーダルが閉じない問題、エクスポートボタンの二重バインドを修正。openapi に `/spotify/playlist` を追加、`LICENSE.md` へのリンク切れ・旧名称「音楽認識ツール」・旧 DB 名・Cloudflare Pages の記述を修正。README のファイル構成とセットアップを現状（Vercel）に更新。Dependabot（GitHub Actions の週次更新）を追加。 |
 
 ---
 
 ## ライセンス
 
-本プロジェクトは MIT ライセンスの下で提供されています。詳しくは LICENSE.md をご覧ください。
+本プロジェクトは MIT ライセンスの下で提供されています。詳しくは LICENSE をご覧ください。
 
 ---
 

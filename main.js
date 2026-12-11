@@ -28,12 +28,12 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.7.5";
+const APP_VERSION = "3.7.6";
 
 /* ========= クラウド同期 設定 ========= */
 /**
  * CLOUD_USER_ID_KEY: localStorage に保存する匿名ユーザー ID のキー名。
- * ログイン不要で端末ごとに UUID を自動発行し、Neon の music_history.user_id に使用する。
+ * ログイン不要で端末ごとに UUID を自動発行し、Cloudflare D1 の music_history.user_id に使用する。
  * 別端末で同じ履歴を使いたい場合は「クラウド同期 ID」をメモしておく必要がある。
  */
 const CLOUD_USER_ID_KEY = "cloud_user_id";
@@ -296,11 +296,11 @@ function initDebugPanel() {
 }
 
 /* ========= ユーティリティ関数 ========= */
+const ESC_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+/** HTML テキスト／属性値の両方で安全にするエスケープ（& < > " ' ） */
 function escapeHtml(text) {
   if (!text) return '';
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
+  return String(text).replace(/[&<>"']/g, c => ESC_MAP[c]);
 }
 
 function formatDuration(ms) {
@@ -874,16 +874,16 @@ function buildStreamingLinks(title, artist, containerId, m = {}) {
     <a class="${deezerClass}"             target="_blank" href="${deezerHref}"  title="${deezerTitle}"  data-search-url="https://www.deezer.com/search/${q}">🎶 Deezer</a>
     <a class="stream-btn stream-apple"    target="_blank" href="https://music.apple.com/search?term=${q}" data-search-url="https://music.apple.com/search?term=${q}" title="Apple Music で検索">🍎 Apple Music</a>
     <button class="stream-btn stream-copy" onclick="copyTrackInfo(this)" title="曲情報をコピー">📋 コピー</button>
-    <a class="stream-btn stream-share"    href="javascript:void(0)" onclick="shareTrack('${title}','${artist}')" title="共有">📤 共有</a>
+    <a class="stream-btn stream-share"    href="javascript:void(0)" data-title="${escapeHtml(title)}" data-artist="${escapeHtml(artist)}" onclick="shareTrack(this.dataset.title, this.dataset.artist)" title="共有">📤 共有</a>
   </div>`;
 }
 
 /* ④ 曲情報クリップボードコピー */
 function copyTrackInfo(btn) {
   const card  = btn.closest('.candidate-card');
-  const title  = card?.dataset.title  || '';
-  const artist = card?.dataset.artist || '';
-  const album  = card?.dataset.album  || '';
+  const title  = card?.dataset.title  || currentTrackInfo?.title  || '';
+  const artist = card?.dataset.artist || currentTrackInfo?.artist || '';
+  const album  = card?.dataset.album  || currentTrackInfo?.album  || '';
   const text   = album ? `${title} / ${artist}（${album}）` : `${title} / ${artist}`;
 
   const doFallback = () => {
@@ -977,7 +977,7 @@ function renderCandidateCard(m, i, conf, artist) {
     ${buildStreamingLinks(m.title, artist, streamId, m)}
     <button class="share-card-btn" onclick="openShareCardModal(this.closest('.candidate-card'))">🖼️ シェアカードを作成</button>
     <button class="compare-add-btn" onclick="addToComparison(currentTrackInfo)">➕ 比較リストに追加</button>
-    ${i === 0 ? `<button class="spotify-playlist-btn" id="spotifyPlaylistBtn" onclick="addToSpotifyPlaylist('${escapeHtml(m.title).replace(/'/g,"\\'")}','${escapeHtml(artist).replace(/'/g,"\\'")}')">🎵 プレイリストに追加</button>` : ''}
+    ${i === 0 ? `<button class="spotify-playlist-btn" id="spotifyPlaylistBtn" data-title="${escapeHtml(m.title)}" data-artist="${escapeHtml(artist)}" onclick="addToSpotifyPlaylist(this.dataset.title, this.dataset.artist)">🎵 プレイリストに追加</button>` : ''}
     ${i > 0 ? `<button class="cand-activate-btn" onclick="activateCandidateByIndex(${i})">この候補を使う →</button>` : ''}
   </div>`;
 
@@ -1256,7 +1256,7 @@ function getCloudUserId() {
 }
 
 /**
- * 認識した楽曲を Worker 経由で Neon に非同期保存する。
+ * 認識した楽曲を Worker 経由で Cloudflare D1 に非同期保存する。
  * 保存結果は UI の同期インジケーターに反映する。
  * 失敗してもローカル IndexedDB には影響しない。
  *
@@ -1515,7 +1515,7 @@ function closeCloudSyncModal() {
   if (modal) modal.classList.remove("is-open");
 }
 
-/** Neon から自分の同期件数を取得してモーダルに表示する。 */
+/** Cloudflare D1 から自分の同期件数を取得してモーダルに表示する。 */
 async function refreshCloudSyncCount() {
   const countEl = document.getElementById("cloudSyncCount");
   if (!countEl) return;
@@ -1625,7 +1625,7 @@ function setCloudSyncStatus(type, message) {
 /* ========= ランキング 関数群 ========= */
 
 /**
- * Worker 経由で Neon からランキングを取得して描画する。
+ * Worker 経由で Cloudflare D1 からランキングを取得して描画する。
  * @param {"all"|"month"} period  累計 or 今月
  */
 async function loadRanking(period = "all") {
@@ -1856,7 +1856,8 @@ function loadHistoryItem(id) {
     `;
 
     // ストリーミングリンクを生成（Spotify/Deezer track ID は不明なのでフォールバック検索URL）
-    buildStreamingLinks(item.title, item.artist, 'history-stream-links', {});
+    const _hl = document.getElementById('history-stream-links');
+    if (_hl) _hl.outerHTML = buildStreamingLinks(item.title, item.artist, 'history-stream-links', {});
 
     // API 再フェッチ
     fetchMusicBrainz(item.title, item.artist).catch(e => console.error('MusicBrainz:', e));
@@ -2746,7 +2747,7 @@ function initKeyboardShortcuts() {
       closeShareCardModal();
       closeCloudSyncModal();
       closeExportModal();
-      closeExportModal();
+      closeComparisonModal();
       return;
     }
 
@@ -3249,9 +3250,9 @@ function renderYouTubeEmbed(container, videos, autoEmbed) {
       <div class="yt-video-item ${i === 0 ? 'yt-video-item--active' : ''}"
            data-video-id="${escapeHtml(v.videoId)}"
            data-index="${i}"
-           onclick="embedYouTubeVideo('${escapeHtml(v.videoId).replace(/'/g,"\\'")}', ${i}, this)">
+           onclick="embedYouTubeVideo(this.dataset.videoId, ${i}, this)">
         <img class="yt-thumbnail" src="${escapeHtml(v.thumbnail)}" alt="thumbnail" loading="lazy"
-             onerror="this.src='https://img.youtube.com/vi/${escapeHtml(v.videoId)}/mqdefault.jpg'">
+             onerror="this.src='https://img.youtube.com/vi/'+this.closest('.yt-video-item').dataset.videoId+'/mqdefault.jpg'">
         <div class="yt-video-info">
           <div class="yt-video-title">${escapeHtml(v.title)}</div>
           <div class="yt-video-channel">📺 ${escapeHtml(v.channel)}</div>
@@ -4498,9 +4499,6 @@ document.addEventListener('DOMContentLoaded', function() {
     window.startSpotifyAuth             = startSpotifyAuth;
     window.loadSpotifyPlaylist          = loadSpotifyPlaylist;
     window.embedSpotifyTrack            = embedSpotifyTrack;
-    window.openExportModal              = openExportModal;
-    window.closeExportModal             = closeExportModal;
-    window.executeExport                = executeExport;
     
     
   } catch (err) {

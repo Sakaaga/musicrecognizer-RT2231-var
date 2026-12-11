@@ -18,7 +18,7 @@ const MARKDOWN = `# Trackora — Music Recognition Tool
 ## Overview
 
 Trackora is a browser-based music recognition web app that runs entirely on
-Cloudflare Pages (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
+Vercel (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 (SQLite, cloud sync). No paid plans required.
 
 ## How It Works
@@ -55,8 +55,9 @@ Cloudflare Pages (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 | POST | \`/youtube\` | MV search (top 3) |
 | POST | \`/wikipedia\` | Artist summary |
 | POST | \`/spotify\` | Track details |
-| POST | \`/spotify/auth\` | OAuth authorization URL |
+| GET  | \`/spotify/auth\` | OAuth authorization URL |
 | POST | \`/spotify/callback\` | Token exchange |
+| POST | \`/spotify/playlist\` | List tracks in the playlist |
 | POST | \`/spotify/playlist/add\` | Add to playlist |
 | POST | \`/cloud/sync\` | Save recognition to D1 |
 | POST | \`/cloud/history\` | Fetch user history |

@@ -123,8 +123,8 @@
         "name": "Sakaaga"
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
-      "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE.md",
-      "softwareVersion": "3.7.5"
+      "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
+      "softwareVersion": "3.7.6"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v3.7.5</span>
+        <span class="version-badge">v3.7.6</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -271,7 +271,7 @@
           <input type="text" id="historySearch" placeholder="曲名・アーティストで検索..." />
           <button id="starFilterBtn" class="secondary small">☆ お気に入り <span id="starBadge" class="star-badge" style="display:none;"></span></button>
           <button id="clearHistory" class="secondary small">履歴をクリア</button>
-          <button id="exportHistory" class="secondary small" onclick="openExportModal()">📥 エクスポート</button>
+          <button id="exportHistory" class="secondary small">📥 エクスポート</button>
           <button id="cloudSyncBtn" class="secondary small cloud-restore-btn" onclick="openCloudSyncModal()">☁️ クラウド同期</button>
         </div>
         <!-- 詳細フィルター -->
@@ -314,7 +314,7 @@
         <div id="history"></div>
       </section>
 
-      <!-- 🏆 みんなの認識ランキング（Neon クラウドデータ） -->
+      <!-- 🏆 みんなの認識ランキング（Cloudflare D1 のクラウドデータ） -->
       <section id="rankingSection">
         <h3>🏆 みんなの認識ランキング</h3>
         <!-- 累計 / 月間 タブ -->
