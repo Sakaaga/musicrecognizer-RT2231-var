@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.7.7`
+# 🎵 Trackora `v3.7.8`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。
@@ -731,6 +731,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.7.5** | **README の GA4 測定 ID を現行の `G-5FER8J5KWF` に更新**（GTM コンテナ切り替えに伴い GA4 も新アカウントへ移行）。同意管理の節に現行の計測構成を追記。 |
 | **v3.7.6** | **不具合修正・整備**。`escapeHtml` が引用符もエスケープするよう修正し、`shareTrack` / プレイリスト追加 / YouTube 切替のインライン `onclick` への文字列埋め込みを data 属性に変更（XSS・構文崩れ対策）。履歴復元時にストリーミングリンクが描画されない不具合、コピーボタンが履歴復元カードで空になる不具合、Esc で比較モーダルが閉じない問題、エクスポートボタンの二重バインドを修正。openapi に `/spotify/playlist` を追加、`LICENSE.md` へのリンク切れ・旧名称「音楽認識ツール」・旧 DB 名・Cloudflare Pages の記述を修正。README のファイル構成とセットアップを現状（Vercel）に更新。Dependabot（GitHub Actions の週次更新）を追加。 |
 | **v3.7.7** | **Worker をリポジトリで管理**（`worker/worker.js`・`worker/README.md`）。本番の Worker のコードをもとに、ヘッダーコメントを D1 前提に更新、User-Agent を `Trackora/3.7.7 (+https://trackora.sakaaga.cc/)` に変更（メールアドレスを公開しない）、D1 の初期化を isolate ごとに1回に削減、`/cloud/history` の `limit` 不正値の不具合を修正。CodeQL ワークフロー・`SECURITY.md`・`.vercelignore` を追加。ドキュメント: 目次を全節に更新、お気に入り・クラウド同期・比較・Spotify プレイリスト・PWA の説明を追加、`openapi.json` を実際のレスポンスに合わせて修正（`/cloud/history` は `items`）、`robots.txt` の `Content-Signal` を `User-agent: *` に移動し `CCBot` を Disallow に修正、README の YouTube 件数・シェアカードサイズ・`ACR_HOST` の記述を修正、削除済みの歌詞セクションを除去。 |
+| **v3.7.8** | **robots.txt を整理**。学習専用クローラー（GPTBot・ClaudeBot・anthropic-ai・cohere-ai・Google-Extended・Applebot-Extended・CCBot・Bytespider・Meta-ExternalAgent・Diffbot・Omgilibot・Omgili）を `Disallow: /`。検索・回答用（OAI-SearchBot・Claude-SearchBot・Claude-User・Claude-Web・PerplexityBot・YouBot）は `Allow`。Googlebot などの検索エンジンも従来どおり許可。 |
 
 ---
 

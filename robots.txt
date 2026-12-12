@@ -47,30 +47,20 @@ Allow: /
 User-agent: LinkedInBot
 Allow: /
 
-# --- AI 検索・エージェント（インデックス許可・学習不可）---
-# 注意: GPTBot / ClaudeBot / anthropic-ai / Google-Extended / cohere-ai は学習用クローラーでもあるため、
-#       ai-train=no の方針と食い違う。学習を拒否する場合は Allow を Disallow: / に変更する。
-User-agent: GPTBot
-Allow: /
-Disallow: /api/
-
+# --- AI 検索・回答（検索・回答への利用は許可）---
 User-agent: OAI-SearchBot
 Allow: /
 Disallow: /api/
 
+User-agent: Claude-SearchBot
+Allow: /
+Disallow: /api/
+
+User-agent: Claude-User
+Allow: /
+Disallow: /api/
+
 User-agent: Claude-Web
-Allow: /
-Disallow: /api/
-
-User-agent: ClaudeBot
-Allow: /
-Disallow: /api/
-
-User-agent: anthropic-ai
-Allow: /
-Disallow: /api/
-
-User-agent: Google-Extended
 Allow: /
 Disallow: /api/
 
@@ -82,22 +72,20 @@ User-agent: YouBot
 Allow: /
 Disallow: /api/
 
+# --- AI 学習専用クローラー（拒否）---
+# 学習のみに使われるクローラー・制御トークン。Content-Signal の ai-train=no と対応
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: anthropic-ai
 User-agent: cohere-ai
-Allow: /
-Disallow: /api/
-
-# --- AI 学習専用クローラー（ブロック）---
+User-agent: Google-Extended
+User-agent: Applebot-Extended
 User-agent: CCBot
-Disallow: /
-
+User-agent: Bytespider
+User-agent: Meta-ExternalAgent
 User-agent: Diffbot
-Disallow: /
-
 User-agent: Omgilibot
-Disallow: /
-
 User-agent: Omgili
 Disallow: /
 
-Agentmap: https://trackora.sakaaga.cc/.well-known/ai-catalog.json
 Sitemap: https://trackora.sakaaga.cc/sitemap.xml
