@@ -13,21 +13,21 @@
       "type": "openapi",
       "description": "OpenAPI 3.0 specification for all Trackora Worker endpoints.",
       "url": "/openapi.json",
-      "sha256": "e1d863241171497489c7d5d23630a4e78493d5c8cf0c224196fe54ec8e2556d4"
+      "sha256": "ddb3ccfebbb45b7a9dc3a0008500fd991f5e12823c9da06965867647877e08db"
     },
     {
       "name": "mcp-server-card",
       "type": "mcp-server-card",
       "description": "MCP Server Card describing all tools exposed by the Trackora Cloudflare Worker.",
       "url": "/.well-known/mcp/server-card.json",
-      "sha256": "7e1d76769b4aca9bc1406ce0343b63655df0491e2f25b0ed66fbbb72d638e55f"
+      "sha256": "5c593a038a86eadb97af5319d446298764522c885f32fffa1d74de8d875b117c"
     },
     {
       "name": "robots-txt",
       "type": "robots-txt",
       "description": "robots.txt with explicit rules for AI and search crawlers, and Content-Signal directives.",
       "url": "/robots.txt",
-      "sha256": "30812bf5226bfeb37fd823d4dcba75c4fd142cda9fce274d3f3b96ab921234bc"
+      "sha256": "fbf5dc957ed8e5ee898f95a9ba01cb1e00ff0d11a0906b465f09aeaccb907fd6"
     },
     {
       "name": "ai-catalog",

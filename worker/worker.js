@@ -1,0 +1,1286 @@
+/**
+ * Trackora — Cloudflare Worker v3.7.7
+ *
+ * このファイルは「単一ファイル・ES モジュール・外部依存なし」です。
+ * Cloudflare ダッシュボードの Workers → 対象 Worker → コードを編集 に、
+ * そのまま全文を貼り付けて Deploy できます（詳しくは worker/README.md）。
+ *
+ * 役割: ブラウザから直接呼べない外部 API へのリクエストをプロキシし、
+ *       API キー・シークレットをブラウザに漏洩させない。
+ *       クラウド同期・グローバルランキングは Cloudflare D1（SQLite）に保存する。
+ *
+ * バインディング: D1 データベース（変数名 `DB`）
+ * デプロイ先: Cloudflare Workers（無料プラン）
+ *
+ * 環境変数（Cloudflare ダッシュボード → 設定 → 変数とシークレット に設定。シークレットとして暗号化を推奨）:
+ *   ACR_ACCESS_KEY        — ACRCloud アクセスキー
+ *   ACR_ACCESS_SECRET     — ACRCloud HMAC-SHA1 署名シークレット
+ *   ACR_HOST              — ACRCloud ホスト名（例: identify-ap-southeast-1.acrcloud.com）
+ *                           ※ 現在のコードは固定ホスト（identify-ap-southeast-1.acrcloud.com）を使用
+ *   YOUTUBE_API_KEY       — YouTube Data API v3 キー
+ *   SPOTIFY_CLIENT_ID     — Spotify Web API クライアントID
+ *   SPOTIFY_CLIENT_SECRET — Spotify Web API クライアントシークレット
+ *
+ * D1 バインディング（Cloudflare ダッシュボード → 設定 → バインディング に設定）:
+ *   DB — D1 データベース `music-history`
+ *        クラウド同期・ランキング機能で使用。テーブルは初回アクセス時に自動作成。
+ *
+ * ルーティング:
+ *   POST /                     → ACRCloud 楽曲認識（FormData: file）
+ *   POST /itunes               → iTunes Search API プロキシ（JSON: { title, artist }）
+ *   POST /musicbrainz          → MusicBrainz 楽曲検索（JSON: { title, artist }）
+ *   POST /youtube              → YouTube Data API v3 検索（JSON: { title, artist }）
+ *   POST /wikipedia            → Wikipedia サマリー取得（JSON: { artist, wikidata_id? }）
+ *   POST /spotify              → Spotify Web API プロキシ（楽曲詳細取得）
+ *   GET  /spotify/auth         → Spotify OAuth 認可 URL を返す（?redirect_uri=）
+ *   POST /spotify/callback     → 認可コードをアクセストークンに交換（JSON: { code, redirect_uri }）
+ *   POST /spotify/playlist     → 「Trackora」プレイリストのトラック一覧取得
+ *   POST /spotify/playlist/add → 「Trackora」プレイリストに楽曲追加
+ *   POST /cloud/sync           → 認識履歴を D1 に保存（JSON: { user_id, title, artist, album?, genre?, isrc?, confidence, recognized_at }）
+ *   POST /cloud/history        → 自分の履歴を D1 から取得（JSON: { user_id, limit? }）
+ *   GET  /cloud/ranking        → 全ユーザーの認識回数ランキング（?period=all|month）
+ *   POST /cloud/ranking/user   → 指定ユーザーの認識回数 TOP10
+ *
+ * エラーは HTTP 200 + { success: false, error: "<code>" } で返す（フロントが常に JSON を読めるように）。
+ * 全エンドポイントで Access-Control-Allow-Origin: * を付与（CORS 対応）。
+ * OPTIONS プリフライトリクエストも処理する。
+ *
+ * 変更履歴（このファイル）:
+ *   v3.7.7 — リポジトリ（worker/worker.js）で管理開始。User-Agent を Trackora 表記・連絡先 URL に変更
+ *            （メールアドレスを公開リポジトリに載せないため）。D1 のテーブル初期化を isolate ごとに1回に削減。
+ *            /cloud/history の limit が数値でない場合の不具合を修正。ヘッダーコメントを D1 前提に更新。
+ */
+
+/**
+ * Worker のバージョン。フロントの APP_VERSION と揃える。
+ */
+const WORKER_VERSION = "3.7.7";
+
+/**
+ * 全外部 API リクエストに付与する User-Agent 文字列。
+ * MusicBrainz / Wikipedia などのポリシーに従い連絡先（URL）を含める。
+ */
+const UA = `Trackora/${WORKER_VERSION} (+https://trackora.sakaaga.cc/)`;
+
+export default {
+  async fetch(request, env) {
+
+    /* ===== CORS (preflight) ===== */
+    if (request.method === "OPTIONS") {
+      return new Response(null, {
+        headers: {
+          "Access-Control-Allow-Origin": "*",
+          "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+          "Access-Control-Allow-Headers": "*"
+        }
+      });
+    }
+
+    /* ===== URLルーティング ===== */
+    const url = new URL(request.url);
+
+    // iTunes Search APIプロキシ
+    if (url.pathname === "/itunes") {
+      return handleiTunes(request);
+    }
+
+    // MusicBrainzプロキシ
+    if (url.pathname === "/musicbrainz") {
+      return handleMusicBrainz(request);
+    }
+
+    // YouTube検索
+    if (url.pathname === "/youtube") {
+      return handleYouTube(request, env);
+    }
+
+    // Wikipedia概要取得
+    if (url.pathname === "/wikipedia") {
+      return handleWikipedia(request);
+    }
+
+    // 🎵 Spotify プレイリスト連携
+    if (url.pathname === "/spotify") {
+      return handleSpotifyTrack(request, env);
+    }
+    if (url.pathname === "/spotify/auth") {
+      return handleSpotifyAuth(request, env);
+    }
+    if (url.pathname === "/spotify/callback") {
+      return handleSpotifyCallback(request, env);
+    }
+    if (url.pathname === "/spotify/playlist/add") {
+      return handleSpotifyPlaylistAdd(request, env);
+    }
+    if (url.pathname === "/spotify/playlist") {
+      return handleSpotifyPlaylist(request, env);
+    }
+
+    // ☁️ クラウド同期・ランキング（D1 経由）
+    if (url.pathname === "/cloud/sync") {
+      return handleCloudSync(request, env);
+    }
+    if (url.pathname === "/cloud/history") {
+      return handleCloudHistory(request, env);
+    }
+    if (url.pathname === "/cloud/ranking") {
+      return handleCloudRanking(request, env);
+    }
+    if (url.pathname === "/cloud/ranking/user") {
+      return handleCloudUserRanking(request, env);
+    }
+
+    /* ===== Method check ===== */
+    if (request.method !== "POST") {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "method_not_allowed"
+        }),
+        {
+          status: 405,
+          headers: {
+            "Content-Type": "application/json",
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Headers": "*"
+          }
+        }
+      );
+    }
+
+    /* ===== Parse FormData ===== */
+    const workerReceivedAt = Date.now();
+    let form;
+    try {
+      form = await request.formData();
+    } catch {
+      return jsonError("invalid_formdata");
+    }
+
+    const file = form.get("file");
+    if (!file || typeof file.arrayBuffer !== "function") {
+      return jsonError("file_missing");
+    }
+
+    /* ===== Read audio ===== */
+    let audioBuffer;
+    try {
+      audioBuffer = await file.arrayBuffer();
+    } catch {
+      return jsonError("file_read_failed");
+    }
+
+    const sampleBytes = audioBuffer.byteLength;
+    if (sampleBytes < 2000) {
+      return jsonError("audio_too_short");
+    }
+
+    /* ===== ACR params ===== */
+    const timestamp = Math.floor(Date.now() / 1000);
+    const stringToSign =
+      "POST\n" +
+      "/v1/identify\n" +
+      env.ACR_ACCESS_KEY + "\n" +
+      "audio\n" +
+      "1\n" +
+      timestamp;
+
+    /* ===== HMAC-SHA1 ===== */
+    const encoder = new TextEncoder();
+    const key = await crypto.subtle.importKey(
+      "raw",
+      encoder.encode(env.ACR_ACCESS_SECRET),
+      { name: "HMAC", hash: "SHA-1" },
+      false,
+      ["sign"]
+    );
+
+    const signatureBuffer = await crypto.subtle.sign(
+      "HMAC",
+      key,
+      encoder.encode(stringToSign)
+    );
+
+    const signature = btoa(
+      String.fromCharCode(...new Uint8Array(signatureBuffer))
+    );
+
+    /* ===== Build ACR request ===== */
+    const acrForm = new FormData();
+    acrForm.append("access_key", env.ACR_ACCESS_KEY);
+    acrForm.append("sample", new Blob([audioBuffer]));
+    acrForm.append("sample_bytes", sampleBytes.toString());
+    acrForm.append("timestamp", timestamp.toString());
+    acrForm.append("signature", signature);
+    acrForm.append("data_type", "audio");
+    acrForm.append("signature_version", "1");
+
+    /* ===== Send to ACRCloud ===== */
+    const acrUrl = "https://identify-ap-southeast-1.acrcloud.com/v1/identify";
+    const acrCallAt = Date.now();
+    let acrResponse;
+    try {
+      acrResponse = await fetch(acrUrl, { method: "POST", body: acrForm });
+    } catch(e) {
+      return jsonError("acr_network_error");
+    }
+
+    let acrJson;
+    try {
+      acrJson = await acrResponse.json();
+    } catch {
+      return jsonError("acr_invalid_response");
+    }
+    const acrDuration = Date.now() - acrCallAt;
+
+    const debugAcr = {
+      worker_received: {
+        file_size_bytes: sampleBytes,
+        file_name: file.name || "unknown",
+        file_type: file.type || "unknown",
+        received_at: new Date(workerReceivedAt).toISOString()
+      },
+      upstream_call: {
+        url: acrUrl,
+        method: "POST",
+        sample_bytes: sampleBytes,
+        timestamp,
+        duration_ms: acrDuration
+      },
+      upstream_response: {
+        http_status: acrResponse.status,
+        acr_status_code: acrJson?.status?.code,
+        acr_status_msg: acrJson?.status?.msg,
+        result_count: acrJson?.metadata?.music?.length ?? 0,
+        raw_status: acrJson?.status ?? null,
+        raw_music: acrJson?.metadata?.music?.map(m => ({
+          title: m.title,
+          score: m.score,
+          artists: m.artists,
+          album: m.album,
+          release_date: m.release_date,
+          genres: m.genres,
+          external_ids: m.external_ids,
+          external_metadata: m.external_metadata
+        })) ?? []
+      }
+    };
+
+    /* ===== Return (success / fail both) ===== */
+    if (!acrJson?.status || acrJson.status.code !== 0) {
+      return new Response(
+        JSON.stringify({ success: false, acr: acrJson, _debug: debugAcr }),
+        corsJson()
+      );
+    }
+
+    return new Response(
+      JSON.stringify({ success: true, acr: acrJson, _debug: debugAcr }),
+      corsJson()
+    );
+  }
+};
+
+/* ===== helpers ===== */
+async function handleiTunes(request) {
+  if (request.method !== "POST") {
+    return jsonError("method_not_allowed");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError("invalid_json");
+  }
+
+  const { title, artist } = body;
+  if (!title || !artist) {
+    return jsonError("missing_params");
+  }
+
+  try {
+    const searchTerm = `${artist} ${title}`;
+    const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&media=music&entity=song&limit=3`;
+    const callAt = Date.now();
+
+    const res = await fetch(itunesUrl, { headers: { "User-Agent": UA } });
+    const json = await res.json();
+    const duration = Date.now() - callAt;
+
+    const debugItunes = {
+      upstream_call: {
+        url: itunesUrl,
+        query: searchTerm,
+        duration_ms: duration
+      },
+      upstream_response: {
+        http_status: res.status,
+        result_count: json.results?.length ?? 0,
+        result_titles: (json.results || []).slice(0, 3).map(r => r.trackName),
+        raw_best_match: json.results?.[0] ?? null,
+        raw_results_top5: json.results?.slice(0, 5) ?? []
+      }
+    };
+
+    if (!json.results || json.results.length === 0) {
+      return new Response(
+        JSON.stringify({ success: false, error: "no_results", _debug: debugItunes }),
+        corsJson()
+      );
+    }
+
+    const results = json.results.map(item => ({
+      trackName: item.trackName,
+      artistName: item.artistName,
+      collectionName: item.collectionName,
+      artworkUrl100: item.artworkUrl100,
+      artworkUrl600: item.artworkUrl100?.replace('100x100', '600x600'),
+      artworkUrl1200: item.artworkUrl100?.replace('100x100', '1200x1200'),
+      releaseDate: item.releaseDate,
+      trackTimeMillis: item.trackTimeMillis,
+      previewUrl: item.previewUrl,
+      trackViewUrl: item.trackViewUrl,
+      collectionViewUrl: item.collectionViewUrl
+    }));
+
+    return new Response(
+      JSON.stringify({ success: true, results, bestMatch: results[0], _debug: debugItunes }),
+      corsJson()
+    );
+  } catch (error) {
+    return jsonError("itunes_error");
+  }
+}
+
+
+async function handleMusicBrainz(request) {
+  if (request.method !== "POST") {
+    return jsonError("method_not_allowed");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError("invalid_json");
+  }
+
+  const { title, artist } = body;
+  if (!title || !artist) {
+    return jsonError("missing_params");
+  }
+
+  const query = `recording:"${title}" AND artist:"${artist}"`;
+  const url = `https://musicbrainz.org/ws/2/recording?query=${encodeURIComponent(query)}&fmt=json&limit=1&inc=artists+releases+tags+ratings+genres+isrcs+url-rels+annotation+artist-credits+work-rels`;
+
+  const mbCallAt = Date.now();
+  try {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": UA
+      }
+    });
+
+    const json = await res.json();
+    const mbDuration = Date.now() - mbCallAt;
+
+    if (!json.recordings || json.recordings.length === 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "no_results",
+          _debug: {
+            upstream_call: { url, duration_ms: mbDuration },
+            upstream_response: { http_status: res.status, total_results: 0 }
+          }
+        }),
+        corsJson()
+      );
+    }
+
+    const r = json.recordings[0];
+
+    // アーティスト情報を取得
+    const artistCredits = r["artist-credit"] || [];
+    const artists = artistCredits.map(ac => ac.name).join(", ") || "不明";
+    const artistDetails = artistCredits.map(ac => ({
+      name: ac.artist?.name || ac.name,
+      type: ac.artist?.type,
+      country: ac.artist?.country,
+      disambiguation: ac.artist?.disambiguation
+    }));
+
+    // 全リリース情報を取得（複数対応）
+    const releases = r.releases || [];
+    const releasesData = releases.slice(0, 5).map(release => {
+      const releaseGroup = release["release-group"];
+      const media = release.media?.[0];
+      const labelInfo = release["label-info"]?.[0];
+
+      return {
+        title: release.title,
+        date: release.date,
+        country: release.country,
+        status: release.status,
+        barcode: release.barcode,
+        type: releaseGroup?.["primary-type"],
+        label_name: labelInfo?.label?.name,
+        catalog_number: labelInfo?.["catalog-number"],
+        media_format: media?.format,
+        track_count: media?.["track-count"],
+        track_number: media?.tracks?.find(t => t.id === r.id)?.position,
+        disc_number: null
+      };
+    });
+
+    // 最初のリリース情報（後方互換性のため）
+    const firstRelease = releases[0];
+    const releaseTitle = firstRelease?.title;
+    const releaseDate = firstRelease?.date;
+    const releaseCountry = firstRelease?.country;
+    const releaseStatus = firstRelease?.status;
+    const releaseBarcode = firstRelease?.barcode;
+
+    let releaseType = null;
+    let mediaFormat = null;
+    let trackNumber = null;
+    let trackCount = null;
+    let discNumber = null;
+
+    if (firstRelease) {
+      releaseType = firstRelease["release-group"]?.["primary-type"];
+
+      const media = firstRelease.media?.[0];
+      if (media) {
+        mediaFormat = media.format;
+        trackCount = media["track-count"];
+
+        const track = media.tracks?.find(t => t.id === r.id);
+        if (track) {
+          trackNumber = track.position;
+        }
+      }
+    }
+
+    const labelInfo = firstRelease?.["label-info"]?.[0];
+    const labelName = labelInfo?.label?.name;
+    const catalogNumber = labelInfo?.["catalog-number"];
+
+    const isrcs = r.isrcs || [];
+    const duration = r.length;
+
+    const tags = r.tags?.slice(0, 10).map(t => ({
+      name: t.name,
+      count: t.count
+    })) || [];
+
+    const genres = r.genres?.slice(0, 10).map(g => ({
+      name: g.name,
+      count: g.count
+    })) || [];
+
+    const rating = r.rating?.value;
+    const ratingCount = r.rating?.["votes-count"];
+    const annotation = r.annotation;
+
+    const relations = r.relations || [];
+    const urls = relations
+      .filter(rel => rel["target-type"] === "url")
+      .map(rel => ({
+        type: rel["target-type"],
+        url: rel.url?.resource,
+        label: rel["type"]
+      }));
+
+    // MusicBrainzが持つYouTube URLを直接取得
+    const youtubeUrl = relations
+      .filter(rel => rel["target-type"] === "url")
+      .map(rel => rel.url?.resource || "")
+      .find(u => u.includes("youtube.com") || u.includes("youtu.be")) || null;
+
+    // Wikidata ID を抽出（Wikipedia取得に使用）
+    const wikidataUrl = relations
+      .filter(rel => rel["target-type"] === "url")
+      .map(rel => rel.url?.resource || "")
+      .find(u => u.includes("wikidata.org/wiki/")) || null;
+    const wikidataId = wikidataUrl ? wikidataUrl.split("/wiki/")[1] : null;
+
+    const workRelations = relations.filter(rel => rel.type === "performance");
+    const works = workRelations.map(rel => ({
+      title: rel.work?.title,
+      type: rel.work?.type,
+      composers: rel.work?.["artist-relation"]?.filter(ar => ar.type === "composer").map(ar => ar.artist?.name) || [],
+      lyricists: rel.work?.["artist-relation"]?.filter(ar => ar.type === "lyricist").map(ar => ar.artist?.name) || []
+    }));
+
+    const mbDebug = {
+      upstream_call: {
+        url,
+        query: url.split("query=")[1]?.split("&")[0] || "",
+        duration_ms: Date.now() - mbCallAt
+      },
+      upstream_response: {
+        http_status: res.status,
+        total_results: json.recordings.length,
+        used_index: 0,
+        score: r.score,
+        release_count: releases.length,
+        has_youtube_url: !!youtubeUrl,
+        wikidata_id: wikidataId,
+        raw_recording: {
+          id: r.id,
+          title: r.title,
+          length: r.length,
+          disambiguation: r.disambiguation,
+          "artist-credit": r["artist-credit"],
+          relations: r.relations,
+          tags: r.tags,
+          genres: r.genres,
+          rating: r.rating,
+          isrcs: r.isrcs,
+          releases: r.releases?.slice(0, 5)
+        }
+      }
+    };
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        _debug: mbDebug,
+        recording: {
+          id: r.id,
+          title: r.title,
+          artist: artists,
+          artist_details: artistDetails,
+          score: r.score,
+          duration: duration,
+          isrcs: isrcs,
+
+          // 最初のRelease情報（後方互換性）
+          release_title: releaseTitle,
+          release_date: releaseDate,
+          release_country: releaseCountry,
+          release_status: releaseStatus,
+          release_type: releaseType,
+          release_barcode: releaseBarcode,
+
+          // 全Release情報（新規追加）
+          releases: releasesData,
+
+          // Label情報
+          label_name: labelName,
+          catalog_number: catalogNumber,
+
+          // Track情報
+          track_number: trackNumber,
+          track_count: trackCount,
+          disc_number: discNumber,
+          media_format: mediaFormat,
+
+          // メタデータ
+          tags: tags,
+          genres: genres,
+          rating: rating,
+          rating_count: ratingCount,
+          annotation: annotation,
+          disambiguation: r.disambiguation || null,
+
+          // 外部リンク
+          urls: urls,
+          works: works,
+
+          // MusicBrainzが保持するYouTube URL（あれば）
+          youtube_url: youtubeUrl,
+
+          // Wikidata ID（Wikipediaアーティスト情報取得に使用）
+          wikidata_id: wikidataId
+        }
+      }),
+      corsJson()
+    );
+  } catch (error) {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: "musicbrainz_error",
+        _debug: {
+          upstream_call: { url, duration_ms: Date.now() - mbCallAt },
+          upstream_response: { error: error.message }
+        }
+      }),
+      corsJson()
+    );
+  }
+}
+
+async function handleYouTube(request, env) {
+  if (request.method !== "POST") {
+    return jsonError("method_not_allowed");
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonError("invalid_json");
+  }
+
+  const { title, artist } = body;
+  if (!title || !artist) {
+    return jsonError("missing_params");
+  }
+
+  if (!env.YOUTUBE_API_KEY) {
+    return jsonError("youtube_key_missing");
+  }
+
+  const ytCallAt = Date.now();
+  try {
+    const q = `${artist} ${title} official music video`;
+    const searchUrl = `https://www.googleapis.com/youtube/v3/search?` +
+      `part=snippet&type=video&maxResults=3&` +
+      `q=${encodeURIComponent(q)}&` +
+      `key=${env.YOUTUBE_API_KEY}`;
+
+    const res = await fetch(searchUrl);
+    const json = await res.json();
+    const ytDuration = Date.now() - ytCallAt;
+
+    const debugYt = {
+      upstream_call: {
+        url: searchUrl.replace(env.YOUTUBE_API_KEY, "***"),
+        query: q,
+        duration_ms: ytDuration
+      },
+      upstream_response: {
+        http_status: res.status,
+        item_count: json.items?.length ?? 0,
+        quota_used: 100,
+        raw_items: (json.items || []).map(item => ({
+          videoId:      item.id?.videoId,
+          title:        item.snippet?.title,
+          channelTitle: item.snippet?.channelTitle,
+          publishedAt:  item.snippet?.publishedAt,
+          description:  item.snippet?.description,
+          thumbnails:   item.snippet?.thumbnails
+        }))
+      }
+    };
+
+    if (!res.ok || json.error) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: "youtube_api_error",
+          status: res.status,
+          detail: json.error || json,
+          _debug: { ...debugYt, upstream_response: { ...debugYt.upstream_response, api_error: json.error } }
+        }),
+        corsJson()
+      );
+    }
+
+    if (!json.items || json.items.length === 0) {
+      return new Response(
+        JSON.stringify({ success: false, error: "no_results", _debug: debugYt }),
+        corsJson()
+      );
+    }
+
+    const videos = json.items.map(item => ({
+      videoId: item.id?.videoId,
+      title: item.snippet?.title,
+      channel: item.snippet?.channelTitle,
+      thumbnail: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url,
+      publishedAt: item.snippet?.publishedAt
+    })).filter(v => v.videoId);
+
+    return new Response(
+      JSON.stringify({
+        success: true,
+        videos,
+        _debug: { ...debugYt, upstream_response: { ...debugYt.upstream_response, video_ids: videos.map(v => v.videoId) } }
+      }),
+      corsJson()
+    );
+  } catch (error) {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: "youtube_exception",
+        detail: error.message,
+        _debug: { upstream_call: { duration_ms: Date.now() - ytCallAt }, upstream_response: { error: error.message } }
+      }),
+      corsJson()
+    );
+  }
+}
+
+/* ========= Wikipedia概要取得 ========= */
+async function handleWikipedia(request) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+  const { artist, wikidata_id } = body;
+  if (!artist) return jsonError("missing_params");
+
+  // User-Agent はグローバル定数 UA を使用
+  const callAt = Date.now();
+
+  try {
+    let wikiTitle = null;
+    let language  = "ja";
+
+    // Step1: wikidata_id が分かっていれば Wikidata API でタイトルを解決
+    if (wikidata_id) {
+      const wdUrl = "https://www.wikidata.org/w/api.php?action=wbgetentities"
+        + "&ids=" + encodeURIComponent(wikidata_id)
+        + "&props=sitelinks&sitefilter=jawiki%7Cenwiki&format=json&formatversion=2";
+      const wdRes  = await fetch(wdUrl, { headers: { "User-Agent": UA, "Accept-Encoding": "gzip", "Accept": "application/json" } });
+      const wdJson = await wdRes.json();
+      const entity = wdJson.entities?.[wikidata_id];
+      if (entity?.sitelinks?.jawiki)      { wikiTitle = entity.sitelinks.jawiki.title; language = "ja"; }
+      else if (entity?.sitelinks?.enwiki) { wikiTitle = entity.sitelinks.enwiki.title; language = "en"; }
+    }
+
+    // Step2: 解決できなければ artist 名で Wikipedia 検索（ja → en フォールバック）
+    if (!wikiTitle) {
+      const jaUrl = "https://ja.wikipedia.org/w/api.php?action=query&list=search"
+        + "&srsearch=" + encodeURIComponent(artist) + "&format=json&formatversion=2&srlimit=1";
+      const jaRes  = await fetch(jaUrl, { headers: { "User-Agent": UA, "Accept-Encoding": "gzip", "Accept": "application/json" } });
+      const jaJson = await jaRes.json();
+      const jaHit  = jaJson.query?.search?.[0];
+      if (jaHit) {
+        wikiTitle = jaHit.title; language = "ja";
+      } else {
+        const enUrl = "https://en.wikipedia.org/w/api.php?action=query&list=search"
+          + "&srsearch=" + encodeURIComponent(artist) + "&format=json&formatversion=2&srlimit=1";
+        const enRes  = await fetch(enUrl, { headers: { "User-Agent": UA, "Accept-Encoding": "gzip", "Accept": "application/json" } });
+        const enJson = await enRes.json();
+        const enHit  = enJson.query?.search?.[0];
+        if (enHit) { wikiTitle = enHit.title; language = "en"; }
+      }
+    }
+
+    if (!wikiTitle) {
+      return new Response(JSON.stringify({ success: false, error: "not_found",
+        _debug: { upstream_call: { wikidata_id, artist, duration_ms: Date.now() - callAt } } }), corsJson());
+    }
+
+    // Step3: Wikipedia REST API でサマリー取得
+    const summaryUrl = "https://" + language + ".wikipedia.org/api/rest_v1/page/summary/"
+      + encodeURIComponent(wikiTitle.replace(/ /g, "_"));
+    const sumRes  = await fetch(summaryUrl, { headers: { "User-Agent": UA, "Accept-Encoding": "gzip", "Accept": "application/json" } });
+    const sumJson = await sumRes.json();
+
+    if (!sumJson.extract) {
+      return new Response(JSON.stringify({ success: false, error: "no_summary",
+        _debug: { upstream_call: { wikidata_id, artist, wiki_title: wikiTitle, duration_ms: Date.now() - callAt } } }), corsJson());
+    }
+
+    return new Response(JSON.stringify({
+      success: true,
+      title:     sumJson.title,
+      summary:   sumJson.extract,
+      url:       sumJson.content_urls?.desktop?.page || null,
+      language,
+      thumbnail: sumJson.thumbnail?.source || null,
+      _debug: {
+        upstream_call:    { wikidata_id, artist, wiki_title: wikiTitle, language, duration_ms: Date.now() - callAt },
+        upstream_response: {
+          http_status:   sumRes.status,
+          extract_length: sumJson.extract?.length ?? 0,
+          raw_title:     sumJson.title,
+          raw_displaytitle: sumJson.displaytitle,
+          raw_description: sumJson.description,
+          raw_extract:   sumJson.extract,
+          raw_thumbnail: sumJson.thumbnail,
+          content_urls:  sumJson.content_urls
+        }
+      }
+    }), corsJson());
+
+  } catch (error) {
+    return new Response(JSON.stringify({ success: false, error: "wikipedia_error",
+      _debug: { upstream_call: { wikidata_id, artist, duration_ms: Date.now() - callAt },
+                upstream_response: { error: error.message } } }), corsJson());
+  }
+}
+
+
+/* ========= D1 (Cloudflare SQLite) ヘルパー ========= */
+
+/** テーブル初期化済みフラグ（isolate ごとに1回だけ実行して、D1 への書き込みを減らす） */
+let _d1Ready = false;
+
+/**
+ * テーブルとインデックスを初回のみ作成する（IF NOT EXISTS で冪等）。
+ * D1 は env.DB バインディング経由で使用する。
+ *
+ * テーブル: music_history
+ *   id            INTEGER PRIMARY KEY AUTOINCREMENT
+ *   user_id       TEXT    匿名 UUID（localStorage に保存・端末ごと発行）
+ *   title         TEXT    曲名
+ *   artist        TEXT    アーティスト名
+ *   album         TEXT    アルバム名
+ *   genre         TEXT    ジャンル
+ *   isrc          TEXT    ISRC
+ *   confidence    INTEGER 認識信頼度（0–100）
+ *   recognized_at TEXT    ISO 8601 日時文字列
+ */
+async function d1Init(env) {
+  if (_d1Ready) return;
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS music_history (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, title TEXT NOT NULL, artist TEXT NOT NULL, album TEXT DEFAULT '', genre TEXT DEFAULT '', isrc TEXT DEFAULT '', confidence INTEGER DEFAULT 0, recognized_at TEXT DEFAULT (datetime('now')))`
+  ).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_mh_user ON music_history(user_id)`).run();
+  await env.DB.prepare(`CREATE INDEX IF NOT EXISTS idx_mh_time ON music_history(recognized_at)`).run();
+  // マイグレーション: 既存テーブルに列がなければ追加（ALTER TABLE は冪等でないため try/catch）
+  for (const col of ["album TEXT DEFAULT ''", "genre TEXT DEFAULT ''", "isrc TEXT DEFAULT ''"]) {
+    try { await env.DB.prepare(`ALTER TABLE music_history ADD COLUMN ${col}`).run(); } catch {}
+  }
+  _d1Ready = true;
+}
+
+/* ========= POST /cloud/sync ========= */
+/**
+ * 認識した楽曲を D1 の music_history テーブルに保存する。
+ * body: { user_id, title, artist, album?, genre?, isrc?, confidence, recognized_at }
+ */
+async function handleCloudSync(request, env) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  if (!env.DB) return jsonError("d1_not_bound");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+
+  const { user_id, title, artist, confidence, recognized_at, album, genre, isrc } = body;
+  if (!user_id || !title || !artist) return jsonError("missing_params");
+
+  try {
+    await d1Init(env);
+    const result = await env.DB.prepare(
+      `INSERT INTO music_history (user_id, title, artist, album, genre, isrc, confidence, recognized_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+       RETURNING id`
+    ).bind(
+      user_id, title, artist,
+      album ?? "", genre ?? "", isrc ?? "",
+      confidence ?? 0,
+      recognized_at ?? new Date().toISOString()
+    ).first();
+    return new Response(
+      JSON.stringify({ success: true, id: result?.id }),
+      corsJson()
+    );
+  } catch (err) {
+    return new Response(JSON.stringify({ success: false, error: err.message }), corsJson());
+  }
+}
+
+/* ========= POST /cloud/history ========= */
+/**
+ * 指定 user_id の認識履歴を D1 から取得する（別端末での復元用）。
+ * body: { user_id, limit? }   limit は 1〜500（既定 200）
+ */
+async function handleCloudHistory(request, env) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  if (!env.DB) return jsonError("d1_not_bound");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+
+  const { user_id, limit = 200 } = body;
+  if (!user_id) return jsonError("missing_params");
+
+  try {
+    await d1Init(env);
+    const safeLimit = Math.min(Math.max(Math.floor(Number(limit)) || 200, 1), 500);
+    const result = await env.DB.prepare(
+      `SELECT id, title, artist, confidence, recognized_at
+       FROM music_history
+       WHERE user_id = ?
+       ORDER BY recognized_at DESC
+       LIMIT ?`
+    ).bind(user_id, safeLimit).all();
+    return new Response(
+      JSON.stringify({ success: true, items: result.results }),
+      corsJson()
+    );
+  } catch (err) {
+    return new Response(JSON.stringify({ success: false, error: err.message }), corsJson());
+  }
+}
+
+/* ========= GET /cloud/ranking ========= */
+/**
+ * 全ユーザーの認識回数ランキングを返す（上位 20 件）。
+ * ?period=all（累計, デフォルト）| month（今月のみ・JST 基準）
+ * D1 は SQLite なので strftime() 関数を使用する。
+ */
+async function handleCloudRanking(request, env) {
+  if (!env.DB) return jsonError("d1_not_bound");
+  const u      = new URL(request.url);
+  const period = u.searchParams.get("period") || "all";
+
+  // SQLite で今月の絞り込み: strftime で年月を比較
+  const whereClause = (period === "month")
+    ? `WHERE strftime('%Y-%m', recognized_at) = strftime('%Y-%m', datetime('now', '+9 hours'))`
+    : "";
+
+  try {
+    await d1Init(env);
+    const result = await env.DB.prepare(
+      `SELECT title, artist, COUNT(*) AS count
+       FROM music_history
+       ${whereClause}
+       GROUP BY title, artist
+       ORDER BY count DESC
+       LIMIT 20`
+    ).all();
+    return new Response(
+      JSON.stringify({ success: true, period, ranking: result.results }),
+      corsJson()
+    );
+  } catch (err) {
+    return new Response(JSON.stringify({ success: false, error: err.message }), corsJson());
+  }
+}
+
+
+/* ========= POST /cloud/ranking/user ========= */
+/**
+ * 指定 user_id の認識回数 TOP10 を返す。
+ * body: { user_id }
+ */
+async function handleCloudUserRanking(request, env) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  if (!env.DB) return jsonError("d1_not_bound");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+
+  const { user_id } = body;
+  if (!user_id) return jsonError("missing_params");
+
+  try {
+    await d1Init(env);
+    const result = await env.DB.prepare(
+      `SELECT title, artist, COUNT(*) AS count
+       FROM music_history
+       WHERE user_id = ?
+       GROUP BY title, artist
+       ORDER BY count DESC
+       LIMIT 10`
+    ).bind(user_id).all();
+    return new Response(
+      JSON.stringify({ success: true, ranking: result.results }),
+      corsJson()
+    );
+  } catch (err) {
+    return new Response(JSON.stringify({ success: false, error: err.message }), corsJson());
+  }
+}
+
+/* ========= Spotify プレイリスト連携 ========= */
+
+// Spotify Client Credentials トークンのモジュールスコープキャッシュ
+// Cloudflare Workers は同一 isolate 内で変数を再利用するため有効
+let _spotifyTokenCache = null; // { token: string, expiresAt: number }
+
+/**
+ * Spotify Client Credentials フローでアクセストークンを取得する。
+ * 有効期限内はキャッシュを返しトークンエンドポイントへのリクエストを削減する。
+ * 必要な環境変数: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
+ */
+async function getSpotifyClientToken(env) {
+  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return null;
+  // キャッシュが有効なら再利用（60秒前に期限切れ扱い）
+  if (_spotifyTokenCache && Date.now() < _spotifyTokenCache.expiresAt) {
+    return _spotifyTokenCache.token;
+  }
+  const creds = btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`);
+  const res   = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: { "Authorization": `Basic ${creds}`, "Content-Type": "application/x-www-form-urlencoded" },
+    body:   "grant_type=client_credentials",
+  });
+  const json = await res.json();
+  if (!json.access_token) return null;
+  _spotifyTokenCache = { token: json.access_token, expiresAt: Date.now() + (json.expires_in - 60) * 1000 };
+  return json.access_token;
+}
+
+/**
+ * Spotify Web API で楽曲情報を取得する。
+ * POST /spotify
+ * body: { title, artist, track_id? }
+ *   - track_id があれば GET /v1/tracks/{id} で直接取得
+ *   - なければ GET /v1/search で artist+title 検索して先頭を返す
+ * レスポンス: { success, track: { id, name, duration_ms, preview_url, popularity, album, external_urls, artists } }
+ * 必要な環境変数: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
+ */
+async function handleSpotifyTrack(request, env) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return jsonError("spotify_not_configured");
+
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+
+  const { title, artist, track_id } = body;
+  if (!title || !artist) return jsonError("missing_params");
+
+  const t0 = Date.now();
+  try {
+    const token = await getSpotifyClientToken(env);
+    if (!token) return jsonError("spotify_token_failed");
+
+    const headers = { "Authorization": `Bearer ${token}`, "User-Agent": UA, "Accept-Encoding": "gzip" };
+    let track;
+
+    if (track_id) {
+      // 直接取得
+      const res  = await fetch(`https://api.spotify.com/v1/tracks/${encodeURIComponent(track_id)}`, { headers });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || `HTTP ${res.status}`);
+      track = json;
+    } else {
+      // テキスト検索
+      const q   = encodeURIComponent(`track:${title} artist:${artist}`);
+      const res = await fetch(`https://api.spotify.com/v1/search?q=${q}&type=track&limit=1`, { headers });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error?.message || `HTTP ${res.status}`);
+      track = json?.tracks?.items?.[0] || null;
+    }
+
+    if (!track) {
+      return new Response(
+        JSON.stringify({ success: false, error: "track_not_found",
+          _debug: { duration_ms: Date.now() - t0 } }),
+        corsJson()
+      );
+    }
+
+    return new Response(JSON.stringify({
+      success: true,
+      _debug: {
+        upstream_call:     { track_id: track_id || null, query: track_id ? null : `${title} ${artist}`, duration_ms: Date.now() - t0 },
+        upstream_response: { id: track.id, name: track.name, popularity: track.popularity, has_preview: !!track.preview_url }
+      },
+      track: {
+        id:           track.id,
+        name:         track.name,
+        duration_ms:  track.duration_ms,
+        preview_url:  track.preview_url,
+        popularity:   track.popularity,
+        external_urls: track.external_urls,
+        artists:      track.artists?.map(a => ({ id: a.id, name: a.name })),
+        album: track.album ? {
+          id:           track.album.id,
+          name:         track.album.name,
+          release_date: track.album.release_date,
+          images:       track.album.images
+        } : null
+      }
+    }), corsJson());
+
+  } catch (err) {
+    return new Response(JSON.stringify({
+      success: false, error: "spotify_error",
+      _debug: { duration_ms: Date.now() - t0, message: err.message }
+    }), corsJson());
+  }
+}
+
+/**
+ * GET /spotify/auth?redirect_uri=<フロントのコールバックURL>
+ * 必要な環境変数: SPOTIFY_CLIENT_ID
+ */
+function handleSpotifyAuth(request, env) {
+  if (!env.SPOTIFY_CLIENT_ID) return jsonError("spotify_not_configured");
+  const u            = new URL(request.url);
+  const redirect_uri = u.searchParams.get("redirect_uri");
+  if (!redirect_uri) return jsonError("missing_redirect_uri");
+
+  const scope = "playlist-modify-public playlist-modify-private";
+  const state = crypto.randomUUID();
+  const authUrl = new URL("https://accounts.spotify.com/authorize");
+  authUrl.searchParams.set("response_type", "code");
+  authUrl.searchParams.set("client_id",     env.SPOTIFY_CLIENT_ID);
+  authUrl.searchParams.set("scope",         scope);
+  authUrl.searchParams.set("redirect_uri",  redirect_uri);
+  authUrl.searchParams.set("state",         state);
+
+  return new Response(
+    JSON.stringify({ success: true, auth_url: authUrl.toString(), state }),
+    corsJson()
+  );
+}
+
+/**
+ * OAuth コールバック。認可コードをアクセストークンに交換する。
+ * POST /spotify/callback
+ * body: { code, redirect_uri }
+ * 必要な環境変数: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
+ */
+async function handleSpotifyCallback(request, env) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return jsonError("spotify_not_configured");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+
+  const { code, redirect_uri } = body;
+  if (!code || !redirect_uri) return jsonError("missing_params");
+
+  const credentials = btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`);
+  const res = await fetch("https://accounts.spotify.com/api/token", {
+    method: "POST",
+    headers: {
+      "Authorization": `Basic ${credentials}`,
+      "Content-Type":  "application/x-www-form-urlencoded",
+    },
+    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri }),
+  });
+  const json = await res.json();
+  if (!res.ok) return new Response(JSON.stringify({ success: false, error: json.error }), corsJson());
+  return new Response(
+    JSON.stringify({ success: true, access_token: json.access_token, expires_in: json.expires_in }),
+    corsJson()
+  );
+}
+
+/**
+ * Spotify プレイリスト「Trackora」に楽曲を追加する。
+ * POST /spotify/playlist/add
+ * body: { access_token, track_uri?, title, artist }
+ *   track_uri があればそのまま使用、なければ title+artist で検索
+ */
+async function handleSpotifyPlaylistAdd(request, env) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+
+  const { access_token, track_uri, title, artist } = body;
+  if (!access_token || (!track_uri && (!title || !artist))) return jsonError("missing_params");
+
+  const headers = { "Authorization": `Bearer ${access_token}`, "Content-Type": "application/json" };
+
+  // ① トラック URI 解決
+  let uri = track_uri;
+  if (!uri) {
+    const q = encodeURIComponent(`track:${title} artist:${artist}`);
+    const sr = await fetch(`https://api.spotify.com/v1/search?q=${q}&type=track&limit=1`, { headers });
+    const sj = await sr.json();
+    uri = sj?.tracks?.items?.[0]?.uri;
+    if (!uri) return new Response(JSON.stringify({ success: false, error: "track_not_found" }), corsJson());
+  }
+
+  // ② ユーザー ID 取得
+  const meRes  = await fetch("https://api.spotify.com/v1/me", { headers });
+  const meJson = await meRes.json();
+  const userId = meJson?.id;
+  if (!userId) return new Response(JSON.stringify({ success: false, error: "me_failed" }), corsJson());
+
+  // ③ プレイリスト「Trackora」を検索、なければ作成
+  const plRes  = await fetch(`https://api.spotify.com/v1/users/${userId}/playlists?limit=50`, { headers });
+  const plJson = await plRes.json();
+  const PLAYLIST_NAME = "Trackora";
+  let playlist = plJson?.items?.find(p => p.name === PLAYLIST_NAME);
+  if (!playlist) {
+    const cr = await fetch(`https://api.spotify.com/v1/users/${userId}/playlists`, {
+      method: "POST", headers,
+      body: JSON.stringify({ name: PLAYLIST_NAME, description: "Trackoraで認識した楽曲", public: false }),
+    });
+    playlist = await cr.json();
+  }
+
+  // ④ 楽曲追加
+  const addRes  = await fetch(`https://api.spotify.com/v1/playlists/${playlist.id}/tracks`, {
+    method: "POST", headers,
+    body: JSON.stringify({ uris: [uri] }),
+  });
+  const addJson = await addRes.json();
+  return new Response(
+    JSON.stringify({ success: addRes.ok, playlist_id: playlist.id, snapshot_id: addJson.snapshot_id }),
+    corsJson()
+  );
+}
+
+/**
+ * 「Trackora」プレイリストのトラック一覧を返す。
+ * POST /spotify/playlist
+ * body: { access_token }
+ */
+async function handleSpotifyPlaylist(request, env) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+  const { access_token } = body;
+  if (!access_token) return jsonError("missing_params");
+
+  const headers = {
+    "Authorization": `Bearer ${access_token}`,
+    "Content-Type": "application/json",
+    "Accept-Encoding": "gzip"
+  };
+
+  // ① ユーザーID取得
+  const meRes  = await fetch("https://api.spotify.com/v1/me", { headers });
+  const meJson = await meRes.json();
+  const userId = meJson?.id;
+  if (!userId) return new Response(JSON.stringify({ success: false, error: "me_failed" }), corsJson());
+
+  // ② プレイリスト「Trackora」を検索
+  const plRes  = await fetch(`https://api.spotify.com/v1/users/${userId}/playlists?limit=50`, { headers });
+  const plJson = await plRes.json();
+  const playlist = plJson?.items?.find(p => p.name === "Trackora");
+  if (!playlist) return new Response(JSON.stringify({ success: true, tracks: [], playlist_id: null }), corsJson());
+
+  // ③ トラック一覧取得（最大50件）
+  const trRes  = await fetch(
+    `https://api.spotify.com/v1/playlists/${playlist.id}/tracks?limit=50&fields=items(added_at,track(id,name,duration_ms,preview_url,external_urls,artists,album(name,images)))`,
+    { headers }
+  );
+  const trJson = await trRes.json();
+
+  const tracks = (trJson.items || [])
+    .filter(item => item.track)
+    .map(item => ({
+      id:           item.track.id,
+      name:         item.track.name,
+      artist:       item.track.artists?.map(a => a.name).join(", ") || "",
+      album:        item.track.album?.name || "",
+      artwork:      item.track.album?.images?.[1]?.url || item.track.album?.images?.[0]?.url || null,
+      duration_ms:  item.track.duration_ms,
+      preview_url:  item.track.preview_url,
+      spotify_url:  item.track.external_urls?.spotify || null,
+      added_at:     item.added_at
+    }));
+
+  return new Response(JSON.stringify({
+    success: true,
+    playlist_id:   playlist.id,
+    playlist_url:  playlist.external_urls?.spotify || null,
+    total:         playlist.tracks?.total || tracks.length,
+    tracks
+  }), corsJson());
+}
+
+/**
+ * エラーレスポンスを返すヘルパー。
+ * @param {string} code - エラーコード文字列
+ */
+function jsonError(code) {
+  return new Response(
+    JSON.stringify({ success: false, error: code }),
+    corsJson()
+  );
+}
+
+function corsJson() {
+  return {
+    headers: {
+      "Content-Type": "application/json",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Headers": "*"
+    }
+  };
+}

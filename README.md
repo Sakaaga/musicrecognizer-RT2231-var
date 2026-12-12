@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.7.6`
+# 🎵 Trackora `v3.7.7`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。
@@ -34,15 +34,26 @@ Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Clo
    - [アルバムアート操作](#アルバムアート操作)
    - [YouTube 埋め込み再生](#youtube-埋め込み再生)
    - [認識履歴](#認識履歴)
+   - [お気に入り・詳細フィルター・エクスポート](#お気に入り詳細フィルターエクスポート)
+   - [クラウド同期・ランキング](#クラウド同期ランキング)
    - [履歴統計ダッシュボード](#履歴統計ダッシュボード)
+   - [曲情報の比較](#曲情報の比較)
+   - [Spotify プレイリスト連携](#spotify-プレイリスト連携)
+   - [PWA・オフライン対応](#pwaオフライン対応)
    - [ダークモード](#ダークモード)
    - [キーボードショートカット](#キーボードショートカット)
    - [デバッグログパネル](#デバッグログパネル)
 5. [Worker エンドポイント仕様](#worker-エンドポイント仕様)
-6. [環境変数](#環境変数)
-7. [アーキテクチャ](#アーキテクチャ)
-8. [バージョン履歴](#バージョン履歴)
-9. [ライセンス](#ライセンス)
+6. [カスタムドメイン](#カスタムドメイン)
+7. [同意管理（CookieYes）](#同意管理cookieyes)
+8. [Zaraz 連携](#zaraz-連携cookieyes--cloudflare-zaraz)
+9. [クッキーポリシー](#クッキーポリシー)
+10. [AI エージェント対応](#ai-エージェント対応ard--webmcp--dns-aid)
+11. [環境変数](#環境変数)
+12. [D1 セットアップ](#d1-セットアップクラウド同期ランキング機能)
+13. [アーキテクチャ](#アーキテクチャ)
+14. [バージョン履歴](#バージョン履歴)
+15. [ライセンス](#ライセンス)
 
 ---
 
@@ -62,7 +73,11 @@ Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Clo
 ├── robots.txt / sitemap.xml
 ├── .well-known/          api-catalog / ai-catalog.json（ARD）/ mcp/server-card.json / agent-skills/index.json
 ├── .github/              Dependabot（GitHub Actions の自動更新）
-└── worker.js             Cloudflare Worker（API プロキシ。このリポジトリ外・Cloudflare ダッシュボードで管理）
+├── worker/               Cloudflare Worker（API プロキシ）
+│   ├── worker.js         ダッシュボードのコードエディタにそのまま貼り付けて Deploy
+│   └── README.md         デプロイ・更新手順
+├── SECURITY.md           脆弱性の報告方法
+└── .vercelignore         Vercel の配信対象から worker/ と .github/ を除外
 ```
 
 ---
@@ -79,9 +94,11 @@ Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Clo
 
 ### 1. Cloudflare Worker をデプロイ
 
-1. Cloudflare ダッシュボード → **Workers & Pages** → 「アプリケーションを作成」
-2. Worker を作成し `worker.js` の内容を貼り付けてデプロイ
-3. **設定 → 変数** から環境変数を追加（暗号化あり）→ [環境変数](#環境変数) 参照
+1. Cloudflare ダッシュボード → **Workers & Pages** → 「アプリケーションを作成」→ Worker を作成
+2. 「コードを編集」を開き、[`worker/worker.js`](worker/worker.js) の全文を貼り付けて **Deploy**
+3. **設定 → 変数とシークレット** に環境変数、**設定 → バインディング** に D1（変数名 `DB`）を追加 → [環境変数](#環境変数) / [D1 セットアップ](#d1-セットアップクラウド同期ランキング機能) 参照
+
+詳しい手順と更新方法は [`worker/README.md`](worker/README.md) を参照してください。
 
 ### 2. Vercel にフロントエンドをデプロイ
 
@@ -259,7 +276,7 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 ### シェアカード生成
 
-各候補カードの「🖼️ シェアカードを作成」ボタンでシェア用画像（600×300 px）を Canvas で生成します。
+各候補カードの「🖼️ シェアカードを作成」ボタンでシェア用画像（640×340 px）を Canvas で生成します。
 
 - アルバムアートをぼかした背景（アートなしの場合はグラデーション背景）
 - タイトル / アーティスト / アルバム名を重ねて表示
@@ -350,7 +367,7 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 ② 含まれない場合
    → Worker /youtube へ POST
-   → YouTube Data API v3 で最大 5 件検索
+   → YouTube Data API v3 で最大 3 件検索
      （クエリ: "アーティスト タイトル official music video"）
 ```
 
@@ -369,7 +386,7 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 `IndexedDB`（DB 名: `music-history`）に認識結果を自動保存します。
 
 **保存タイミング：** `activateCandidate()` — 候補をアクティベートするたびに記録  
-**保存データ：** `{ title, artist, confidence, time }`
+**保存データ：** `{ title, artist, confidence, time, starred? }`
 
 履歴リストは最大高さ 320px でスクロール可能です。
 
@@ -379,9 +396,23 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 | 履歴クリック | `loadHistoryItem()` — MusicBrainz / iTunes / YouTube / Wikipedia を再取得。ストリーミングリンク・シェアカードボタンも復元 |
 | 1 件削除 | 確認ダイアログ付きで削除 |
 | 全クリア | 確認ダイアログ後に全件削除 |
-| エクスポート | `music-history-{timestamp}.json` としてダウンロード |
+| エクスポート | モーダルで CSV / JSON を選択（お気に入りのみも可）。`music-history-{日付}.csv` / `.json` |
 
 ---
+
+### お気に入り・詳細フィルター・エクスポート
+
+- **お気に入り**: 履歴の ☆ ボタンで切り替え（IndexedDB の `starred` フラグ）。「お気に入り」ボタンで絞り込み、件数バッジを表示
+- **詳細フィルター**: 日付範囲（開始・終了）と信頼度の下限スライダー。「リセット」で解除。キーワード検索と組み合わせ可能
+- **エクスポート**: 「📥 エクスポート」でモーダルを開き、**CSV**（BOM 付き UTF-8 で Excel 対応。数式として解釈される先頭文字をエスケープ）または **JSON** を選択。「お気に入りのみ」も指定可能。件数を事前に表示
+
+### クラウド同期・ランキング
+
+- **匿名 ID**: 端末ごとに UUID（`cloud_user_id`）を発行し、`localStorage` に保存。ログインは不要
+- **自動同期**: 認識のたびに `POST /cloud/sync` で D1 に保存。起動時と 5 分おきに、クラウドにあってローカルにない履歴を差分で取り込む（バックグラウンドのタブでは実行しない）
+- **同期モーダル**（「☁️ クラウド同期」）: 同期 ID の表示・コピー、別端末の ID を入力して履歴を復元、同期済み件数、最終同期日時、自分の認識回数 TOP10
+- **みんなの認識ランキング**: 全ユーザー合計の認識回数ランキング（累計 / 今月、上位 20 件）
+- **同意との関係**: IndexedDB とクラウド同期は、「機能」カテゴリへの同意後にのみ有効。同意を撤回すると、自動同期と履歴の新規記録を止める（既存データは削除しない）
 
 ### 履歴統計ダッシュボード
 
@@ -394,6 +425,21 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 | 直近 7 日間の認識推移 | 折れ線グラフ |
 
 ---
+
+### 曲情報の比較
+
+候補カードの「➕ 比較リストに追加」で最大 5 曲を登録し、画面左下の 🔀 ボタンから表形式で比較します。曲名・アーティスト・アルバム・ジャンル・リリース日・ISRC・再生時間・Spotify リンクを並べ、値が異なる項目をハイライトします。
+
+### Spotify プレイリスト連携
+
+- 「🎵 プレイリストに追加」で、自分の Spotify に「Trackora」プレイリストを作成（なければ）して楽曲を追加
+- 初回は OAuth（ポップアップ → `spotify-callback.html`）で連携。アクセストークンは `localStorage` に保存し、有効期限で失効
+- ログイン済みなら、ページ下部に「Trackora プレイリスト」を表示。曲をクリックすると Spotify 埋め込みプレーヤーで再生
+
+### PWA・オフライン対応
+
+- `manifest.json` により、ホーム画面にインストール可能（スタンドアロン表示）
+- `sw.js`（Service Worker）は画面ファイルを**ネットワーク優先**で取得し、オフライン時や 4 秒応答がないときだけキャッシュを返します（デプロイ後に古い画面が残らない）。外部 API はキャッシュしません
 
 ### ダークモード
 
@@ -518,6 +564,8 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 ## Zaraz 連携（CookieYes ⇄ Cloudflare Zaraz）
 
+> 現在は Zaraz を無効（非アクティブ）にしています。以下は、Zaraz を有効にした場合にだけ動作する連携です（無効なら何も起きません）。
+
 `sakaaga.cc` の Cloudflare Zaraz が付けるクッキー（`cf_zaraz_client` / `cfz_zaraz-analytics` / `zaraz-analytics___cfa_*`）を、
 CookieYes の同意に連動させます（v3.5.0）。
 
@@ -568,7 +616,7 @@ DNS → レコード で追加します。
 |---|---|---|
 | `ACR_ACCESS_KEY` | ✅ | ACRCloud 認証キー |
 | `ACR_ACCESS_SECRET` | ✅ | ACRCloud HMAC-SHA1 署名用シークレット |
-| `ACR_HOST` | ✅ | ACRCloud ホスト名 |
+| `ACR_HOST` | — | ACRCloud ホスト名（現在のコードは `identify-ap-southeast-1.acrcloud.com` 固定のため未使用） |
 | `YOUTUBE_API_KEY` | ✅ | YouTube Data API v3 キー |
 | `SPOTIFY_CLIENT_ID` | ✅ | Spotify Developer Dashboard のクライアント ID（トラック情報取得・プレイリスト連携） |
 | `SPOTIFY_CLIENT_SECRET` | ✅ | Spotify Developer Dashboard のクライアントシークレット |
@@ -682,6 +730,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.7.4** | **GTM コンテナを `GTM-N3LSJNGV` に変更**（旧 `GTM-N834PZGB`）。Consent Mode v2 の default（全 denied）と `gtm.start` / `gtm.js` 起動イベントは維持。※ 新コンテナ側で CookieYes CMP タグ（Consent Initialization）と Google タグ（`G-5FER8J5KWF`）の設定・公開が必要。 |
 | **v3.7.5** | **README の GA4 測定 ID を現行の `G-5FER8J5KWF` に更新**（GTM コンテナ切り替えに伴い GA4 も新アカウントへ移行）。同意管理の節に現行の計測構成を追記。 |
 | **v3.7.6** | **不具合修正・整備**。`escapeHtml` が引用符もエスケープするよう修正し、`shareTrack` / プレイリスト追加 / YouTube 切替のインライン `onclick` への文字列埋め込みを data 属性に変更（XSS・構文崩れ対策）。履歴復元時にストリーミングリンクが描画されない不具合、コピーボタンが履歴復元カードで空になる不具合、Esc で比較モーダルが閉じない問題、エクスポートボタンの二重バインドを修正。openapi に `/spotify/playlist` を追加、`LICENSE.md` へのリンク切れ・旧名称「音楽認識ツール」・旧 DB 名・Cloudflare Pages の記述を修正。README のファイル構成とセットアップを現状（Vercel）に更新。Dependabot（GitHub Actions の週次更新）を追加。 |
+| **v3.7.7** | **Worker をリポジトリで管理**（`worker/worker.js`・`worker/README.md`）。本番の Worker のコードをもとに、ヘッダーコメントを D1 前提に更新、User-Agent を `Trackora/3.7.7 (+https://trackora.sakaaga.cc/)` に変更（メールアドレスを公開しない）、D1 の初期化を isolate ごとに1回に削減、`/cloud/history` の `limit` 不正値の不具合を修正。CodeQL ワークフロー・`SECURITY.md`・`.vercelignore` を追加。ドキュメント: 目次を全節に更新、お気に入り・クラウド同期・比較・Spotify プレイリスト・PWA の説明を追加、`openapi.json` を実際のレスポンスに合わせて修正（`/cloud/history` は `items`）、`robots.txt` の `Content-Signal` を `User-agent: *` に移動し `CCBot` を Disallow に修正、README の YouTube 件数・シェアカードサイズ・`ACR_HOST` の記述を修正、削除済みの歌詞セクションを除去。 |
 
 ---
 

@@ -44,6 +44,8 @@ Vercel (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 - **Comparison table** for up to 5 tracks side-by-side
 - **Share card** image generation (Canvas, no external libraries)
 - **Dark mode**, keyboard shortcuts, stats dashboard
+- **AI agent discovery**: ARD manifest (`/.well-known/ai-catalog.json`), WebMCP tools, DNS-AID records
+- **Consent management**: CookieYes via GTM, cookie policy (ja/en)
 
 ## API Endpoints (Cloudflare Worker)
 

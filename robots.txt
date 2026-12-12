@@ -7,6 +7,11 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+# Content-Signal は、該当する User-agent グループの中に書く必要がある
+#   search=yes   : 検索インデックス利用 OK
+#   ai-train=no  : AI 学習データへの利用 NG
+#   ai-input=yes : AI の回答生成への入力利用 OK
+Content-Signal: ai-train=no, search=yes, ai-input=yes
 
 # --- 検索エンジン ---
 User-agent: Googlebot
@@ -43,6 +48,8 @@ User-agent: LinkedInBot
 Allow: /
 
 # --- AI 検索・エージェント（インデックス許可・学習不可）---
+# 注意: GPTBot / ClaudeBot / anthropic-ai / Google-Extended / cohere-ai は学習用クローラーでもあるため、
+#       ai-train=no の方針と食い違う。学習を拒否する場合は Allow を Disallow: / に変更する。
 User-agent: GPTBot
 Allow: /
 Disallow: /api/
@@ -81,7 +88,7 @@ Disallow: /api/
 
 # --- AI 学習専用クローラー（ブロック）---
 User-agent: CCBot
-Allow: /
+Disallow: /
 
 User-agent: Diffbot
 Disallow: /
@@ -91,12 +98,6 @@ Disallow: /
 
 User-agent: Omgili
 Disallow: /
-
-# --- コンテンツ利用ポリシー ---
-# search=yes     : 検索インデックス利用 OK
-# ai-train=no    : AI 学習データへの利用 NG
-# ai-input=yes   : AI の回答生成への入力利用 OK
-Content-Signal: ai-train=no, search=yes, ai-input=yes
 
 Agentmap: https://trackora.sakaaga.cc/.well-known/ai-catalog.json
 Sitemap: https://trackora.sakaaga.cc/sitemap.xml
