@@ -3,7 +3,7 @@
   "info": {
     "title": "Trackora Music Recognition API",
     "description": "Cloudflare Worker that proxies ACRCloud fingerprinting and enriches results with MusicBrainz, iTunes, YouTube, Wikipedia and Spotify metadata. Errors are returned as HTTP 200 with {\"success\": false, \"error\": \"<code>\"}.",
-    "version": "3.7.9",
+    "version": "3.8.0",
     "contact": {
       "url": "https://github.com/Sakaaga/musicrecognizer-RT2231-var"
     },
@@ -152,7 +152,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/TitleArtistRequest"
+                "$ref": "#/components/schemas/YouTubeRequest"
               }
             }
           }
@@ -177,7 +177,7 @@
           "metadata"
         ],
         "summary": "Fetch Wikipedia artist summary",
-        "description": "Resolve artist page via Wikidata ID (if provided) then fetch Wikipedia summary. Prefers Japanese, falls back to English.",
+        "description": "Fetch an artist summary from Wikipedia (beta). The Trackora front end searches by artist name only. wikidata_id is still accepted for precise lookup. Japanese preferred, English fallback.",
         "requestBody": {
           "required": true,
           "content": {
@@ -269,7 +269,7 @@
           "spotify"
         ],
         "summary": "Get Spotify OAuth authorization URL",
-        "description": "Returns a Spotify OAuth 2.0 authorization URL for user-delegated access (playlist modification).",
+        "description": "Returns a Spotify OAuth 2.0 authorization URL. Scopes: playlist-modify-public, playlist-modify-private, playlist-read-private (the last one was added in v3.8.0; existing users must log in again once).",
         "parameters": [
           {
             "name": "redirect_uri",
@@ -381,6 +381,10 @@
                 "properties": {
                   "access_token": {
                     "type": "string"
+                  },
+                  "playlist_id": {
+                    "type": "string",
+                    "description": "Known playlist ID (optional)"
                   }
                 }
               }
@@ -443,7 +447,7 @@
           "spotify"
         ],
         "summary": "Add track to Spotify playlist",
-        "description": "Add a track to the user's 'Trackora' playlist. Creates the playlist if it does not exist.",
+        "description": "Add a track to the user's 'Trackora' playlist (created via POST /me/playlists if missing). Uses the February 2026 Spotify Web API (POST /playlists/{id}/items). Errors: needs_reauth (HTTP 401/403 from Spotify; the user must log in again), track_not_found, search_failed, playlist_list_failed, playlist_create_failed, add_failed, internal_error. Failures include `stage`, `status` and `detail`.",
         "requestBody": {
           "required": true,
           "content": {
@@ -468,6 +472,10 @@
                   "track_uri": {
                     "type": "string",
                     "description": "Spotify track URI (optional)"
+                  },
+                  "playlist_id": {
+                    "type": "string",
+                    "description": "Known playlist ID (preferred; prevents duplicate playlists)"
                   }
                 }
               }
@@ -941,6 +949,14 @@
                 }
               }
             }
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "lyrics"
+            ],
+            "description": "Echo of the search mode. Absent on Workers older than v3.8.0."
           }
         }
       },
@@ -1074,6 +1090,32 @@
           "recognized_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "YouTubeRequest": {
+        "type": "object",
+        "required": [
+          "title",
+          "artist"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "夜に駆ける"
+          },
+          "artist": {
+            "type": "string",
+            "example": "YOASOBI"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "lyrics"
+            ],
+            "default": "default",
+            "description": "default = '<artist> <title> official music video' / lyrics = '<artist> <title> 歌詞 lyrics'"
           }
         }
       }

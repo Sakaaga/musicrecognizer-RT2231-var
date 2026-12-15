@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.7.9`
+# 🎵 Trackora `v3.8.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。
@@ -31,6 +31,7 @@ Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Clo
    - [シェアカード生成](#シェアカード生成)
    - [MusicBrainz 詳細情報](#musicbrainz-詳細情報)
    - [Wikipedia アーティスト概要](#wikipedia-アーティスト概要)
+   - [ユーザー向けエラー通知](#ユーザー向けエラー通知)
    - [アルバムアート操作](#アルバムアート操作)
    - [YouTube 埋め込み再生](#youtube-埋め込み再生)
    - [認識履歴](#認識履歴)
@@ -319,7 +320,9 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 ### Wikipedia アーティスト概要
 
-`fetchWikipedia(artist, wikidataId)` → `displayWikipediaInfo(data)` が MusicBrainz セクション内にアーティストの Wikipedia 概要を挿入します。
+> **ベータ版**です。フロントは **アーティスト名のみ**で検索します（MusicBrainz の Wikidata ID は曲側の項目を指すことがあるため送りません）。同名の別項目が表示される場合があります。
+
+`fetchWikipedia(artist)` → `displayWikipediaInfo(data)` が MusicBrainz セクション内にアーティストの Wikipedia 概要を挿入します。
 
 **Worker 側（`handleWikipedia()`）の処理フロー：**
 
@@ -340,6 +343,22 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 ---
 
+### ユーザー向けエラー通知
+
+利用者が困るエラーは、トーストで消さずに画面上部のバナー（`showUserError()`）に残し、次の行動を示します。
+
+| 場面 | 案内 |
+|---|---|
+| YouTube プレーヤーが読み込めない（広告ブロッカー等） | YouTube で探す / 再読み込み |
+| 全候補が埋め込み再生不可 | YouTube で開く / 検索 / 歌詞付きで探す |
+| YouTube の検索 API の失敗（上限超過・設定不備・通信エラー） | 原因別の説明 / YouTube で検索 / 再試行 |
+| Spotify プレイリスト追加の失敗 | 再ログイン / 再試行 / Spotify で検索 |
+| ジャケット画像を取得できない | 再取得 / 画像を検索（ページ内の案内） |
+
+どのバナーにも「🐞 不具合を報告」があり、バージョン・曲・ブラウザ・エラー詳細を入れた GitHub Issue の作成画面が開きます（送信前に編集できます）。
+
+---
+
 ### アルバムアート操作
 
 アルバムアートの右下に操作ボタンが表示されます。
@@ -352,6 +371,8 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 | 画像クリック | 表示サイズをトグル（300px ↔ 100%） | `toggleArtSize(img)` |
 
 画像の優先順位（高品質優先）：iTunes 1200px → Spotify → Deezer
+
+v3.8.0 から、ジャケットは **Apple Music（iTunes）→ Spotify** の順に、実際に読み込めるかを確かめて採用します。どちらも使えない場合は、カード内に「ジャケット画像を取得できませんでした」の案内（再取得・画像検索・不具合の報告）を出します。
 
 ---
 
@@ -376,6 +397,10 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 - YouTube IFrame Player API を使用
 - 埋め込み禁止エラー（コード 101 / 150 / 153）で次の候補に自動スキップ（`tryNextVideo()`）
 - サムネイルクリックでプレーヤーを起動（`renderYouTubeEmbed()`）
+
+- **自動再生はしません。** 読み込み時は動画を表示するだけで、候補をクリックしたときだけ再生します（`playYTVideo(..., autoplay)`）
+- **🎤 歌詞付きで探す**: YouTube セクションのチェックボックスをオンにすると、検索ワードに「歌詞 lyrics」を加えて探し直します（Worker の `mode: "lyrics"`。MusicBrainz の公式 MV リンクは使いません）。状態は保存しません
+- **エラー時の案内**: 読み込めない・再生できない場合は、画面上部のバナーに原因と対処（YouTube で開く・検索・歌詞付きで探す・再試行・不具合の報告）を表示します → [ユーザー向けエラー通知](#ユーザー向けエラー通知)
 
 > JASRAC 等に登録されている楽曲は埋め込みが禁止されているケースが多いため、YouTube 埋め込みで視聴しようとすると弾かれることがあります。
 
@@ -733,6 +758,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.7.7** | **Worker をリポジトリで管理**（`worker/worker.js`・`worker/README.md`）。本番の Worker のコードをもとに、ヘッダーコメントを D1 前提に更新、User-Agent を `Trackora/3.7.7 (+https://trackora.sakaaga.cc/)` に変更（メールアドレスを公開しない）、D1 の初期化を isolate ごとに1回に削減、`/cloud/history` の `limit` 不正値の不具合を修正。CodeQL ワークフロー・`SECURITY.md`・`.vercelignore` を追加。ドキュメント: 目次を全節に更新、お気に入り・クラウド同期・比較・Spotify プレイリスト・PWA の説明を追加、`openapi.json` を実際のレスポンスに合わせて修正（`/cloud/history` は `items`）、`robots.txt` の `Content-Signal` を `User-agent: *` に移動し `CCBot` を Disallow に修正、README の YouTube 件数・シェアカードサイズ・`ACR_HOST` の記述を修正、削除済みの歌詞セクションを除去。 |
 | **v3.7.8** | **robots.txt を整理**。学習専用クローラー（GPTBot・ClaudeBot・anthropic-ai・cohere-ai・Google-Extended・Applebot-Extended・CCBot・Bytespider・Meta-ExternalAgent・Diffbot・Omgilibot・Omgili）を `Disallow: /`。検索・回答用（OAI-SearchBot・Claude-SearchBot・Claude-User・Claude-Web・PerplexityBot・YouBot）は `Allow`。Googlebot などの検索エンジンも従来どおり許可。 |
 | **v3.7.9** | **robots.txt の学習方針を一部変更**。GPTBot・ClaudeBot・anthropic-ai・Google-Extended・Applebot-Extended を `Allow`（学習・検索ともに利用可）に変更。CCBot・Bytespider・Meta-ExternalAgent・Diffbot・Omgilibot・Omgili・cohere-ai は引き続き `Disallow`。 |
+| **v3.8.0** | **YouTube / Spotify / ジャケット / Wikipedia の改善**。YouTube: 自動再生をやめ（クリックしたときだけ再生）、「🎤 歌詞付きで探す」モード（検索ワードに「歌詞 lyrics」）を追加、Space キーの再生/一時停止が効かなかった不具合を修正。ユーザー向けエラー通知（`showUserError`）を追加し、YouTube の読み込み・再生・検索の失敗、プレイリスト追加の失敗に原因別の案内と、再試行・直接開くリンク・不具合報告（GitHub Issue 作成）を表示。Spotify: 2026年2月の Web API 変更（`/me/playlists`・`/playlists/{id}/items`・`items[].item`）に Worker を対応、プレイリスト追加が「Failed to fetch」になる原因だった Worker の未処理例外を JSON エラーに（全体 try/catch）、`playlist-read-private` スコープと保存済み `playlist_id` でプレイリストの重複作成を防止（**Worker の更新と Spotify の再ログインが必要**）。ジャケット: Apple Music → Spotify の多段取得と、取得失敗時の案内。Wikipedia: ベータ版と明記し、アーティスト名のみで検索。クッキーポリシーに `spotify_playlist_id` を追記。 |
 
 ---
 

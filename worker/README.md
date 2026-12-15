@@ -33,6 +33,16 @@ Trackora の API プロキシです。ACRCloud・MusicBrainz・iTunes・YouTube�
 
 > Cloudflare に反映されるのは、ダッシュボードで Deploy したときだけです。GitHub に push しただけでは、本番の Worker は変わりません。
 
+## v3.8.0 への更新（Spotify の仕様変更に対応）
+
+Spotify Web API の 2026年2月の変更（プレイリスト作成は `POST /me/playlists`、曲の追加・取得は `/playlists/{id}/items`）に対応しました。
+**Worker を貼り替えて Deploy するまで、プレイリスト追加は直りません。**
+
+1. `worker.js` の全文を貼り替えて Deploy
+2. サイトで Spotify に**もう一度ログイン**します（認可スコープに `playlist-read-private` を追加したため、再ログインが必要です）。
+   Spotify Developer Dashboard 側の設定変更は不要です
+3. YouTube の「歌詞付きで探す」（`mode: "lyrics"`）も、この更新後に有効になります
+
 ## 動作確認
 
 ```bash
