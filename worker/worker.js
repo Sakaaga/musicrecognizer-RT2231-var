@@ -1,5 +1,5 @@
 /**
- * Trackora — Cloudflare Worker v3.8.0
+ * Trackora — Cloudflare Worker v3.8.1
  *
  * このファイルは「単一ファイル・ES モジュール・外部依存なし」です。
  * Cloudflare ダッシュボードの Workers → 対象 Worker → コードを編集 に、
@@ -59,7 +59,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.8.0";
+const WORKER_VERSION = "3.8.1";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。

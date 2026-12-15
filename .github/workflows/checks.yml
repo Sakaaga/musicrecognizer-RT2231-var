@@ -1,0 +1,44 @@
+name: Checks
+
+# デプロイ（Vercel）前に、構文エラーを検出する。
+# middleware.js のテンプレート内のバッククォートによるビルド失敗（v3.7.7）の再発防止。
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    name: JS syntax / JSON validity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: JavaScript syntax (ESM files are checked as .mjs)
+        run: |
+          set -e
+          for f in main.js sw.js middleware.js worker/worker.js; do
+            cp "$f" /tmp/check.mjs
+            node --check /tmp/check.mjs && echo "ok: $f"
+          done
+      - name: JSON validity
+        run: |
+          set -e
+          for f in vercel.json manifest.json openapi.json .well-known/ai-catalog.json .well-known/mcp/server-card.json .well-known/agent-skills/index.json; do
+            node -e "JSON.parse(require('fs').readFileSync('$f','utf8'))" && echo "ok: $f"
+          done
+      - name: middleware.js returns Markdown
+        run: |
+          cp middleware.js /tmp/mw.mjs
+          node --input-type=module -e "
+            import('/tmp/mw.mjs').then(async m => {
+              const r = m.default(new Request('https://x.test/', { headers: { accept: 'text/markdown' } }));
+              const t = await r.text();
+              if (!t.startsWith('# Trackora')) { console.error('unexpected body'); process.exit(1); }
+              console.log('ok: middleware returns', t.length, 'chars');
+            });"

@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.8.0`
+# 🎵 Trackora `v3.8.1`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -759,6 +759,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.7.8** | **robots.txt を整理**。学習専用クローラー（GPTBot・ClaudeBot・anthropic-ai・cohere-ai・Google-Extended・Applebot-Extended・CCBot・Bytespider・Meta-ExternalAgent・Diffbot・Omgilibot・Omgili）を `Disallow: /`。検索・回答用（OAI-SearchBot・Claude-SearchBot・Claude-User・Claude-Web・PerplexityBot・YouBot）は `Allow`。Googlebot などの検索エンジンも従来どおり許可。 |
 | **v3.7.9** | **robots.txt の学習方針を一部変更**。GPTBot・ClaudeBot・anthropic-ai・Google-Extended・Applebot-Extended を `Allow`（学習・検索ともに利用可）に変更。CCBot・Bytespider・Meta-ExternalAgent・Diffbot・Omgilibot・Omgili・cohere-ai は引き続き `Disallow`。 |
 | **v3.8.0** | **YouTube / Spotify / ジャケット / Wikipedia の改善**。YouTube: 自動再生をやめ（クリックしたときだけ再生）、「🎤 歌詞付きで探す」モード（検索ワードに「歌詞 lyrics」）を追加、Space キーの再生/一時停止が効かなかった不具合を修正。ユーザー向けエラー通知（`showUserError`）を追加し、YouTube の読み込み・再生・検索の失敗、プレイリスト追加の失敗に原因別の案内と、再試行・直接開くリンク・不具合報告（GitHub Issue 作成）を表示。Spotify: 2026年2月の Web API 変更（`/me/playlists`・`/playlists/{id}/items`・`items[].item`）に Worker を対応、プレイリスト追加が「Failed to fetch」になる原因だった Worker の未処理例外を JSON エラーに（全体 try/catch）、`playlist-read-private` スコープと保存済み `playlist_id` でプレイリストの重複作成を防止（**Worker の更新と Spotify の再ログインが必要**）。ジャケット: Apple Music → Spotify の多段取得と、取得失敗時の案内。Wikipedia: ベータ版と明記し、アーティスト名のみで検索。クッキーポリシーに `spotify_playlist_id` を追記。 |
+| **v3.8.1** | **Vercel のビルド失敗を修正**。`middleware.js` の Markdown テンプレート内に、エスケープされていないバッククォートがあり（v3.7.7 で混入）、`Unexpected "."` で v3.7.7 以降のデプロイがすべて失敗していた。エスケープして修正。再発防止として、JS の構文・JSON の妥当性を push / PR ごとに検査する GitHub Actions（`checks.yml`）を追加。 |
 
 ---
 
