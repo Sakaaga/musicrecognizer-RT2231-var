@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "3.7.9"
+      "softwareVersion": "3.8.0"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v3.7.9</span>
+        <span class="version-badge">v3.8.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -147,6 +147,9 @@
           </iframe>
         </a>
       </h1>
+
+      <!-- ユーザー向けエラー通知（showUserError が描画。次の行動へのリンク付き） -->
+      <div id="userErrorArea" class="user-error-area" aria-live="polite"></div>
 
       <section>
         <h3>📁 ファイル判定</h3>
@@ -239,6 +242,11 @@
 
       <section id="youtubeSection" style="display:none;">
         <h3>🎬 YouTube</h3>
+        <!-- 歌詞付きモード: 検索ワードに「歌詞 lyrics」を追加（自動再生はしません） -->
+        <div class="yt-mode-bar">
+          <label class="yt-mode-toggle"><input type="checkbox" id="ytLyricsMode" /> 🎤 歌詞付きで探す</label>
+          <span class="yt-mode-hint">検索ワードに「歌詞 lyrics」を追加します</span>
+        </div>
         <div id="youtubeContent"></div>
       </section>
 

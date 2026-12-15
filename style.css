@@ -3135,3 +3135,57 @@ body[data-lang="en"] [data-lang-section="ja"] { display: none; }
   color: var(--txt-secondary);
 }
 .policy-table thead th { background: var(--bg-deep); font-weight: 700; color: var(--txt-primary); white-space: nowrap; }
+
+/* ============================================================
+   v3.8.0 追加スタイル — ユーザー向けエラー通知 / YouTube モード / Wikipedia β / ジャケット案内
+============================================================ */
+.user-error-area { padding: 0 36px; }
+.user-error-area:empty { display: none; }
+.user-error {
+  display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px 14px;
+  margin: 14px 0 0; padding: 12px 14px;
+  border: 1px solid #fecaca; border-left: 4px solid var(--error);
+  border-radius: var(--radius-md); background: var(--error-light);
+}
+.user-error-body { flex: 1 1 280px; min-width: 0; }
+.user-error-body strong { color: var(--error); font-size: 14px; }
+.user-error-body p { margin: 4px 0 0; font-size: 13px; line-height: 1.6; color: var(--txt-secondary); }
+.user-error-detail {
+  display: inline-block; margin-top: 6px; padding: 1px 6px; font-size: 11px;
+  background: var(--bg-deep); border: 1px solid var(--border); border-radius: 4px;
+  color: var(--txt-tertiary); word-break: break-all;
+}
+.user-error-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.user-error-actions a {
+  font-size: 12px; font-weight: 600; padding: 6px 12px; text-decoration: none;
+  background: var(--bg-base); color: var(--accent);
+  border: 1px solid var(--border-dark); border-radius: var(--radius-sm);
+}
+.user-error-actions a:hover { background: var(--accent-light); text-decoration: none; }
+.user-error-close {
+  background: none; border: none; box-shadow: none; color: var(--txt-muted);
+  font-size: 16px; padding: 0 4px; cursor: pointer;
+}
+.user-error-close:hover { background: none; color: var(--txt-primary); transform: none; box-shadow: none; }
+body.dark .user-error { border-color: #4a1a1a; }
+@media (max-width: 680px) { .user-error-area { padding: 0 20px; } }
+
+.yt-mode-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: -6px 0 12px; font-size: 13px; }
+.yt-mode-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--txt-secondary); cursor: pointer; }
+.yt-mode-toggle input { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
+.yt-mode-hint { font-size: 12px; color: var(--txt-muted); }
+
+.wiki-beta-badge {
+  display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em;
+  padding: 2px 8px; border-radius: 99px; vertical-align: middle;
+  background: #fef3c7; color: #92400e;
+}
+body.dark .wiki-beta-badge { background: rgba(245,158,11,.18); color: #fcd34d; }
+.wiki-beta-note { margin: 0 0 10px; font-size: 12px; color: var(--txt-muted); }
+
+.art-missing {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  margin: 12px 0; padding: 12px 14px; font-size: 13px; color: var(--txt-secondary);
+  border: 1px dashed var(--border-dark); border-radius: var(--radius-md); background: var(--bg-surface);
+}
+.art-missing a { font-size: 12px; font-weight: 600; }

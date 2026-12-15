@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.7.9";
+const APP_VERSION = "3.8.0";
 
 /* ========= クラウド同期 設定 ========= */
 /**
@@ -1054,51 +1054,24 @@ function activateCandidate(m, artist, conf, cardDiv) {
   const spotifyTrackId = m.external_metadata?.spotify?.track?.id || null;
   showSpotifyEmbed(spotifyTrackId);
 
-  // Spotify Web API でトラック詳細取得（プレビューURL・メタデータ補完）
-  fetchSpotifyTrackInfo(m.title, artist, spotifyTrackId).catch(e => console.error('Spotify API:', e));
+  // Spotify Web API でトラック詳細取得（プレビューURL・メタデータ補完。ジャケットの補完にも使う）
+  const spotifyP = fetchSpotifyTrackInfo(m.title, artist, spotifyTrackId).catch(e => { console.error('Spotify API:', e); return null; });
 
-  // Apple Music（アートワーク + リンク直接化）
-  fetchItunesArtwork(m.title, artist).then(itunesData => {
+  // Apple Music（リンク直接化・プレビュー）。ジャケットは下の resolveAlbumArt がまとめて決める
+  const itunesP = fetchItunesArtwork(m.title, artist).catch(e => { console.error('iTunes:', e); return null; });
+  itunesP.then(itunesData => {
     if (!itunesData) return;
     currentTrackInfo.albumArt   = itunesData.url600 || '';
     currentTrackInfo.itunesData = itunesData;
     if (itunesData.durationMs)  currentTrackInfo.durationMs = itunesData.durationMs;
 
-    // カード内のアルバムアートを更新
-    if (cardDiv) {
-      const img = cardDiv.querySelector('.album-art');
-      if (img && itunesData.url600) {
-        img.src = itunesData.url600;
-        img.dataset.originalUrl = itunesData.url1200 || itunesData.url600;
-      } else if (!img && itunesData.url600) {
-        // アルバムアートが存在しない場合: コンテナ + 画像 + コントロールを作成
-        const artId = `albumArt_itunes_${Date.now()}`;
-        const safeTitle  = (m.title || '').replace(/[^a-zA-Z0-9]/g, '_');
-        const safeArtist = (artist || '').replace(/[^a-zA-Z0-9]/g, '_');
-        const container = document.createElement('div');
-        container.className = 'album-art-container';
-        container.dataset.source = '画像: Apple Music / iTunes';
-        container.innerHTML = `
-          <img src="${escapeHtml(itunesData.url600)}" alt="Album Art" class="album-art"
-               id="${artId}" data-original-url="${escapeHtml(itunesData.url1200 || itunesData.url600)}"
-               onerror="this.style.display='none'" onclick="toggleArtSize(this)">
-          <div class="album-art-controls">
-            <button class="art-btn" onclick="downloadArtByElement('${artId}','${safeTitle}_${safeArtist}')">💾 DL</button>
-            <button class="art-btn" onclick="copyArtUrlByElement('${artId}')">🔗 URL</button>
-            <button class="art-btn" onclick="openArtNewTabByElement('${artId}')">🖼️ 開く</button>
-          </div>`;
-        const body = cardDiv.querySelector('.cand-body');
-        if (body) body.insertBefore(container, body.firstChild);
-      }
-
-      // ② Apple Musicリンクを直接リンクへ差し替え
-      if (itunesData.trackViewUrl) {
-        const amLink = cardDiv.querySelector('.stream-apple');
-        if (amLink) {
-          amLink.href = itunesData.trackViewUrl;
-          amLink.title = 'Apple Music で開く（直接リンク）';
-          amLink.classList.add('stream-apple-direct');
-        }
+    // ② Apple Musicリンクを直接リンクへ差し替え
+    if (cardDiv && itunesData.trackViewUrl) {
+      const amLink = cardDiv.querySelector('.stream-apple');
+      if (amLink) {
+        amLink.href = itunesData.trackViewUrl;
+        amLink.title = 'Apple Music で開く（直接リンク）';
+        amLink.classList.add('stream-apple-direct');
       }
     }
 
@@ -1107,7 +1080,106 @@ function activateCandidate(m, artist, conf, cardDiv) {
 
     // MusicBrainz側のiTunesセクション更新（既に描画済みの場合）
     updateMBiTunesSection(itunesData);
-  }).catch(e => console.error('iTunes:', e));
+  });
+
+  // ジャケット: Apple Music → Spotify の順に試し、読み込めたものを使う。どれもだめなら案内を出す
+  if (cardDiv) resolveAlbumArt(cardDiv, spotifyP, itunesP);
+}
+
+/* ========= ジャケット画像 ========= */
+
+/** 画像が実際に読み込めるか確認する（URL があっても 404 のことがあるため） */
+function preloadImage(url, ms = 8000) {
+  return new Promise(resolve => {
+    const im = new Image();
+    const t = setTimeout(() => resolve(false), ms);
+    im.onload  = () => { clearTimeout(t); resolve(true); };
+    im.onerror = () => { clearTimeout(t); resolve(false); };
+    im.src = url;
+  });
+}
+
+/** カードにジャケットを表示する（すでに画像があれば差し替え、なければ作る） */
+function setCardAlbumArt(cardDiv, { url, orig, src }) {
+  cardDiv.querySelector('.art-missing')?.remove();
+  const img = cardDiv.querySelector('.album-art');
+  if (img) {
+    img.style.display = '';
+    img.src = url;
+    img.dataset.originalUrl = orig || url;
+    return;
+  }
+  const artId      = `albumArt_${src.replace(/[^a-zA-Z0-9]/g, '')}_${Date.now()}`;
+  const safeTitle  = (cardDiv.dataset.title  || '').replace(/[^a-zA-Z0-9]/g, '_');
+  const safeArtist = (cardDiv.dataset.artist || '').replace(/[^a-zA-Z0-9]/g, '_');
+  const container = document.createElement('div');
+  container.className = 'album-art-container';
+  container.dataset.source = `画像: ${src}`;
+  container.innerHTML = `
+    <img src="${escapeHtml(url)}" alt="Album Art" class="album-art"
+         id="${artId}" data-original-url="${escapeHtml(orig || url)}"
+         onerror="this.style.display='none'" onclick="toggleArtSize(this)">
+    <div class="album-art-controls">
+      <button class="art-btn" onclick="downloadArtByElement('${artId}','${safeTitle}_${safeArtist}')">💾 DL</button>
+      <button class="art-btn" onclick="copyArtUrlByElement('${artId}')">🔗 URL</button>
+      <button class="art-btn" onclick="openArtNewTabByElement('${artId}')">🖼️ 開く</button>
+    </div>`;
+  const body = cardDiv.querySelector('.cand-body');
+  if (body) body.insertBefore(container, body.firstChild);
+}
+
+/** Apple Music → Spotify の順にジャケットを探す。ACRCloud 由来の最初の画像が表示できていればそれを残す */
+async function resolveAlbumArt(cardDiv, spotifyP, itunesP) {
+  const [t, it] = await Promise.all([spotifyP, itunesP]);
+  const cands = [];
+  if (it?.url600) cands.push({ url: it.url600, orig: it.url1200 || it.url600, src: 'Apple Music / iTunes' });
+  const sp = t?.album?.images?.[0]?.url;
+  if (sp) cands.push({ url: sp, orig: sp, src: 'Spotify' });
+
+  for (const c of cands) {
+    if (await preloadImage(c.url)) {
+      setCardAlbumArt(cardDiv, c);
+      if (currentTrackInfo && !currentTrackInfo.albumArt) currentTrackInfo.albumArt = c.url;
+      return;
+    }
+  }
+  // どの取得元も使えなかった。最初から表示されている画像があれば、それで足りる
+  const existing = cardDiv.querySelector('.album-art');
+  if (existing && existing.complete && existing.naturalWidth > 0 && existing.style.display !== 'none') return;
+  existing?.closest('.album-art-container')?.remove();
+  markArtMissing(cardDiv);
+}
+
+/** ジャケットが取得できなかったとき: 理由の表示・再取得・画像検索へのリンク */
+function markArtMissing(cardDiv) {
+  const body = cardDiv?.querySelector('.cand-body');
+  if (!body || body.querySelector('.art-missing')) return;
+  const title = cardDiv.dataset.title || '', artist = cardDiv.dataset.artist || '', album = cardDiv.dataset.album || '';
+
+  const box = document.createElement('div');
+  box.className = 'art-missing';
+  const msg = document.createElement('span');
+  msg.textContent = '🖼️ ジャケット画像を取得できませんでした';
+  const retry = document.createElement('button');
+  retry.type = 'button'; retry.className = 'secondary small'; retry.textContent = '🔄 再取得';
+  retry.addEventListener('click', () => {
+    box.remove();
+    _apiCache.delete(`itunes:${_cacheKey(title, artist)}`);
+    _apiCache.delete(`spotify:${_cacheKey(title, artist)}`);
+    resolveAlbumArt(
+      cardDiv,
+      fetchSpotifyTrackInfo(title, artist, null).catch(() => null),
+      fetchItunesArtwork(title, artist).catch(() => null)
+    );
+  });
+  const search = document.createElement('a');
+  search.href = `https://www.google.com/search?tbm=isch&q=${encodeURIComponent(`${artist} ${album || title} ジャケット`)}`;
+  search.target = '_blank'; search.rel = 'noopener noreferrer'; search.textContent = '🔎 画像を検索';
+  const report = document.createElement('a');
+  report.href = buildIssueUrl('ジャケット画像を取得できない', { title, artist, album });
+  report.target = '_blank'; report.rel = 'noopener noreferrer'; report.textContent = '🐞 不具合を報告';
+  box.append(msg, retry, search, report);
+  body.insertBefore(box, body.firstChild);
 }
 
 /* MusicBrainzセクションのApple Music情報を追記 */
@@ -1148,10 +1220,16 @@ function showResult(list, acrData) {
 }
 
 /* ========= ⑥ Wikipedia概要取得 ========= */
-async function fetchWikipedia(artist, wikidataId) {
+/**
+ * Wikipedia のアーティスト概要を取得する（ベータ版）。
+ * 検索に使うのはアーティスト名のみ。MusicBrainz の Wikidata ID は、曲（Recording）側のものが混ざり、
+ * 別の項目を指すことがあるため使わない。
+ */
+async function fetchWikipedia(artist) {
   if (!artist) return;
+  const wikidataId = null;
 
-  const cached = _cacheGet("wiki", artist, wikidataId || "");
+  const cached = _cacheGet("wiki", artist, "");
   if (cached) { debugLog("Wikipedia: キャッシュ使用", { artist }); displayWikipediaInfo(cached); return; }
 
   debugLog("Wikipedia: Workerへ送信", { artist, wikidata_id: wikidataId, endpoint: `${WORKER_URL}wikipedia` });
@@ -1204,7 +1282,8 @@ function displayWikipediaInfo(data) {
 
   const wikiHtml = `
     <div class="mb-section wiki-section">
-      <h4>📖 Wikipedia <span class="wiki-lang-badge">${langLabel}</span></h4>
+      <h4>📖 Wikipedia <span class="wiki-lang-badge">${langLabel}</span> <span class="wiki-beta-badge" title="ベータ版機能です">β ベータ版</span></h4>
+      <p class="wiki-beta-note">アーティスト名で検索した結果です。同名の別の項目が表示されることがあります。</p>
       <div class="wiki-body">
         ${thumbHtml}
         <p class="wiki-summary">${escapeHtml(data.summary)}</p>
@@ -2777,11 +2856,11 @@ function initKeyboardShortcuts() {
       case ' ': {
         // YouTube 再生 / 一時停止
         e.preventDefault();
-        if (window._ytPlayer && typeof window._ytPlayer.getPlayerState === 'function') {
-          const state = window._ytPlayer.getPlayerState();
+        if (currentYTPlayer && typeof currentYTPlayer.getPlayerState === 'function') {
+          const state = currentYTPlayer.getPlayerState();
           // 1=playing, 2=paused
-          if (state === 1) window._ytPlayer.pauseVideo();
-          else             window._ytPlayer.playVideo();
+          if (state === 1) currentYTPlayer.pauseVideo();
+          else             currentYTPlayer.playVideo();
         }
         break;
       }
@@ -3066,11 +3145,16 @@ async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
   const content = document.getElementById("youtubeContent");
   if (!section || !content) return;
 
-  // キャッシュ確認（MusicBrainz URL込みでキーを作る）
-  const ytCacheKey = mbYoutubeUrl || "";
+  _lastYtMbUrl = mbYoutubeUrl || null;
+  const lyrics = ytLyricsMode;                       // 歌詞付きモード: MusicBrainz の公式MVリンクは使わず、「歌詞 lyrics」で検索する
+  const ytCacheKey = (lyrics ? "" : (mbYoutubeUrl || "")) + (lyrics ? "::lyrics" : "");
+  clearUserError("yt-search");
+  clearUserError("yt-embed");
+
+  // キャッシュ確認
   const cachedYt = _cacheGet("yt", title, artist + ytCacheKey);
   if (cachedYt) {
-    debugLog("YouTube: キャッシュ使用", { title, artist });
+    debugLog("YouTube: キャッシュ使用", { title, artist, lyrics });
     section.style.display = "block";
     renderYouTubeEmbed(content, cachedYt, false);
     return;
@@ -3079,10 +3163,10 @@ async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
   section.style.display = "block";
   content.innerHTML = `<div class="yt-loading"><span class="loading-spinner"></span> YouTube動画を検索中...</div>`;
 
-  debugLog("YouTube: 検索開始", { title, artist, has_mb_youtube_url: !!mbYoutubeUrl });
+  debugLog("YouTube: 検索開始", { title, artist, lyrics, has_mb_youtube_url: !!mbYoutubeUrl });
 
-  // ① MusicBrainzが持っているURLをまず使う（APIコスト0）
-  const mbVideoId = extractYouTubeVideoId(mbYoutubeUrl);
+  // ① MusicBrainzが持っているURLをまず使う（APIコスト0。歌詞モードでは使わない）
+  const mbVideoId = lyrics ? null : extractYouTubeVideoId(mbYoutubeUrl);
   if (mbVideoId) {
     const videos = [{
       videoId: mbVideoId,
@@ -3098,12 +3182,12 @@ async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
 
   // ② フォールバック: YouTube Data API で検索
   try {
-    debugLog("YouTube: Workerへ送信", { title, artist, endpoint: `${WORKER_URL}youtube` });
+    debugLog("YouTube: Workerへ送信", { title, artist, mode: lyrics ? "lyrics" : "default", endpoint: `${WORKER_URL}youtube` });
     const ytT0 = Date.now();
     const res = await fetch(`${WORKER_URL}youtube`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, artist })
+      body: JSON.stringify({ title, artist, mode: lyrics ? "lyrics" : "default" })
     });
     const ytDuration = Date.now() - ytT0;
     const json = await res.json();
@@ -3120,47 +3204,134 @@ async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
     debugLogWorker("YouTube", json, res.status);
 
     if (!json.success || !json.videos || json.videos.length === 0) {
-      const reason = json.error || "不明なエラー";
-      const detail = json.detail ? JSON.stringify(json.detail) : "";
-      content.innerHTML = `<div class="yt-loading">YouTube動画が見つかりませんでした 😢<br><small style="color:var(--txt-muted);">error: ${escapeHtml(reason)} ${escapeHtml(detail)}</small></div>`;
+      renderYouTubeSearchError(content, title, artist, json);
       return;
     }
 
+    if (lyrics && json.mode !== "lyrics") {
+      showToast("歌詞付き検索を反映するには、Cloudflare の Worker の更新が必要です", "info");
+    }
     _cacheSet("yt", title, artist + ytCacheKey, json.videos);
     renderYouTubeEmbed(content, json.videos, false);
   } catch (err) {
     debugLog("YouTube: 例外発生", { message: err.message }, { status: "error" });
-    content.innerHTML = `<div class="yt-loading">YouTube検索に失敗しました 😢<br><small style="color:var(--txt-muted);">${escapeHtml(err.message)}</small></div>`;
+    renderYouTubeSearchError(content, title, artist, { error: "network_error", detail: err.message });
   }
+}
+
+/** YouTube の検索に失敗したとき: 原因ごとに案内し、直接探す・再試行・報告のリンクを出す */
+function renderYouTubeSearchError(content, title, artist, json) {
+  const code   = json?.error || "unknown";
+  const reason = json?.detail?.errors?.[0]?.reason || json?.detail?.error?.errors?.[0]?.reason || "";
+  const search = { label: "🔎 YouTube で検索", href: ytSearchUrl() };
+  const retry  = { label: "🔄 再試行", onClick: () => fetchAndShowYouTube(title, artist, _lastYtMbUrl) };
+
+  content.innerHTML = `<div class="yt-loading">YouTube動画を表示できませんでした 😢</div>`;
+
+  // 動画が単に見つからないだけなら、利用者に害はないので案内だけ（バナーにしない）
+  if (code === "no_results") {
+    content.innerHTML = `<div class="yt-loading">YouTubeで該当する動画が見つかりませんでした<br>
+      <a href="${escapeHtml(ytSearchUrl())}" target="_blank" rel="noopener noreferrer" class="mb-link" style="font-size:13px;margin-top:8px;">YouTube で検索する</a></div>`;
+    return;
+  }
+
+  let message, actions = [search, retry];
+  if (reason === "quotaExceeded" || reason === "dailyLimitExceeded" || json?.status === 403 && /quota/i.test(JSON.stringify(json?.detail || ""))) {
+    message = "YouTube の検索（API）の1日あたりの利用上限に達しました。上限は日本時間の夕方（太平洋時間の0時）にリセットされます。それまでは、YouTube で直接探してください。";
+    actions = [search];
+  } else if (code === "youtube_key_missing" || reason === "keyInvalid" || reason === "forbidden") {
+    message = "サーバー側の YouTube 設定に問題があるようです。運営者への報告をお願いします。YouTube で直接探すこともできます。";
+    actions = [search];
+  } else if (code === "network_error") {
+    message = "Trackora のサーバー（Cloudflare Worker）に接続できませんでした。ネットワークを確認して、もう一度お試しください。";
+  } else {
+    message = "YouTube の検索中にエラーが起きました。時間をおいて再試行するか、YouTube で直接探してください。";
+  }
+  showUserError({
+    id: "yt-search",
+    title: "YouTube の動画を取得できませんでした",
+    message,
+    detail: [code, reason, json?.status].filter(Boolean).join(" / ") || null,
+    actions
+  });
+}
+
+/** 「歌詞付きで探す」チェックボックスの初期化 */
+function initYouTubeModeToggle() {
+  const cb = document.getElementById("ytLyricsMode");
+  if (!cb) return;
+  cb.addEventListener("change", () => {
+    ytLyricsMode = cb.checked;
+    if (currentTrackInfo?.title) fetchAndShowYouTube(currentTrackInfo.title, currentTrackInfo.artist, _lastYtMbUrl);
+  });
 }
 
 // YouTube IFrame Player API をロード（1回だけ）
 let ytApiLoaded = false;
+let _ytApiFailed = false;
+let ytLyricsMode = false;      // 「歌詞付きで探す」モード（検索ワードに「歌詞 lyrics」を追加。保存はしない）
+let _lastYtMbUrl = null;       // 直近の MusicBrainz の YouTube URL（再取得用）
+
+/** YouTube 検索ページの URL（読み込めないとき、利用者が直接探せるように） */
+function ytSearchUrl() {
+  const t = currentTrackInfo?.title || "", a = currentTrackInfo?.artist || "";
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${a} ${t}${ytLyricsMode ? " 歌詞 lyrics" : " official music video"}`)}`;
+}
+
 function loadYouTubeAPI() {
   if (ytApiLoaded || document.getElementById("yt-api-script")) return;
   ytApiLoaded = true;
   const tag = document.createElement("script");
   tag.id = "yt-api-script";
   tag.src = "https://www.youtube.com/iframe_api";
+  tag.onerror = () => reportYouTubeApiFailure("script_error");
   document.head.appendChild(tag);
+  // YT.Player が使えるようになるまで最大 10 秒待ち、来なければ通知する
+  setTimeout(() => reportYouTubeApiFailure("timeout"), 10000);
+}
+
+/** YouTube プレーヤーの読み込み失敗を通知（広告ブロッカー・ネットワーク遮断など） */
+function reportYouTubeApiFailure(reason) {
+  if (_ytApiFailed) return;
+  if (typeof YT !== "undefined" && typeof YT.Player !== "undefined") return;   // 読み込めている
+  _ytApiFailed = true;
+  showUserError({
+    id: "yt-api",
+    title: "YouTube プレーヤーを読み込めませんでした",
+    message: "広告ブロッカーやネットワーク設定で youtube.com への接続が遮断されている可能性があります。YouTube で直接開くか、設定を見直して再読み込みしてください。",
+    detail: reason,
+    actions: [
+      { label: "▶ YouTube で探す", href: ytSearchUrl() },
+      { label: "🔄 再読み込み", onClick: () => {
+          document.getElementById("yt-api-script")?.remove();
+          ytApiLoaded = false; _ytApiFailed = false;
+          clearUserError("yt-api");
+          loadYouTubeAPI();
+          const v = window._ytVideoList;
+          if (v?.length) playYTVideo(v[0].videoId, v, 0, false);
+        } }
+    ]
+  });
 }
 
 // YT.Playerインスタンスを保持
 let currentYTPlayer = null;
 
 let _ytPendingPlay = null;
+let _ytWantAutoplay = false;   // 利用者が動画を選んだ（クリックした）ときだけ true。読み込み時は自動再生しない
 
 // グローバルコールバック（YouTube API が呼ぶ — 初回ロード時のみ発火）
 window.onYouTubeIframeAPIReady = function() {
   if (_ytPendingPlay) {
-    const { videoId, videos, index } = _ytPendingPlay;
+    const { videoId, videos, index, autoplay } = _ytPendingPlay;
     _ytPendingPlay = null;
-    playYTVideo(videoId, videos, index);
+    playYTVideo(videoId, videos, index, autoplay);
   }
 };
 
-// IFrame Player APIでプレーヤーを生成・エラー時に自動スキップ
-function playYTVideo(videoId, videos, currentIndex) {
+// IFrame Player APIでプレーヤーを生成・エラー時に次の候補へ
+//   autoplay: 利用者が候補をクリックしたときだけ true（ページ読み込み時の自動再生はしない）
+function playYTVideo(videoId, videos, currentIndex, autoplay = false, retry = 0) {
   const playerArea = document.getElementById("ytPlayerArea");
   if (!playerArea) return;
 
@@ -3169,17 +3340,20 @@ function playYTVideo(videoId, videos, currentIndex) {
     try { currentYTPlayer.destroy(); } catch(e) {}
     currentYTPlayer = null;
   }
+  _ytWantAutoplay = !!autoplay;
 
   // プレーヤー用divをリセット（外側ラッパー + YTが置き換える内側div）
   playerArea.innerHTML = '<div id="ytPlayerOuter"><div id="ytPlayerDiv"></div></div>';
 
   if (typeof YT === "undefined" || typeof YT.Player === "undefined") {
     // APIロード前: _ytPendingPlay に積む（onYouTubeIframeAPIReady が受け取る）
-    // APIロード済みだが YT.Player が一時的に未定義の場合はリトライ
+    // APIロード済みだが YT.Player が一時的に未定義の場合は、最大 20 回（約 6 秒）リトライ
     if (!ytApiLoaded) {
-      _ytPendingPlay = { videoId, videos, index: currentIndex };
+      _ytPendingPlay = { videoId, videos, index: currentIndex, autoplay };
+    } else if (retry < 20) {
+      setTimeout(() => playYTVideo(videoId, videos, currentIndex, autoplay, retry + 1), 300);
     } else {
-      setTimeout(() => playYTVideo(videoId, videos, currentIndex), 300);
+      reportYouTubeApiFailure("player_unavailable");
     }
     return;
   }
@@ -3191,39 +3365,49 @@ function playYTVideo(videoId, videos, currentIndex) {
     playerVars: {
       rel:            0,
       modestbranding: 1,
-      autoplay:       1,
-      mute:           1,
+      autoplay:       autoplay ? 1 : 0,
       playsinline:    1
     },
     events: {
       onReady: function(e) {
-        // ミュート自動再生後、ユーザーが操作したらミュート解除
-        e.target.playVideo();
+        if (autoplay) e.target.playVideo();   // 利用者が選んだときだけ再生
       },
       onError: function(e) {
+        const blocked = e.data === 101 || e.data === 150 || e.data === 153;
         console.warn("YT Player error:", e.data, "→ 次の候補へ");
-        debugLog("YouTube: 埋め込みエラー → 次の候補へ", { error_code: e.data, video_id: videoId, tried_index: currentIndex, error_meaning: e.data === 101 || e.data === 150 || e.data === 153 ? "埋め込み禁止" : e.data === 2 ? "無効なvideoid" : e.data === 5 ? "HTML5プレーヤーエラー" : "不明" }, { status: "ok" });
-        tryNextVideo(videos, currentIndex);
+        debugLog("YouTube: 埋め込みエラー → 次の候補へ", { error_code: e.data, video_id: videoId, tried_index: currentIndex, error_meaning: blocked ? "埋め込み禁止" : e.data === 2 ? "無効なvideoid" : e.data === 5 ? "HTML5プレーヤーエラー" : e.data === 100 ? "動画が削除・非公開" : "不明" }, { status: "ok" });
+        tryNextVideo(videos, currentIndex, e.data);
       }
     }
   });
 }
 
-// 次の埋め込み可能な動画を試す
-function tryNextVideo(videos, failedIndex) {
+// 次の埋め込み可能な動画を試す。全候補が使えなければ、利用者に通知して直接開けるようにする
+function tryNextVideo(videos, failedIndex, lastErrorCode) {
   const nextIndex = failedIndex + 1;
   if (nextIndex >= videos.length) {
     // 全候補が埋め込み不可
     const playerArea = document.getElementById("ytPlayerArea");
     if (playerArea) {
-      playerArea.innerHTML = `
-        <div class="yt-loading" style="flex-direction:column; gap:8px;">
-          <span>埋め込みができる動画が見つかりませんでした 😢</span>
-          <a href="https://www.youtube.com/results?search_query=${encodeURIComponent(
-            (currentTrackInfo?.title || "") + " " + (currentTrackInfo?.artist || "")
-          )}" target="_blank" class="mb-link" style="font-size:13px;">YouTubeで検索する</a>
-        </div>`;
+      playerArea.innerHTML = `<div class="yt-loading"><span>このページでは再生できる動画がありませんでした 😢</span></div>`;
     }
+    const first = videos[0]?.videoId;
+    const actions = [];
+    if (first) actions.push({ label: "▶ YouTube で開く", href: `https://www.youtube.com/watch?v=${encodeURIComponent(first)}` });
+    actions.push({ label: "🔎 YouTube で検索", href: ytSearchUrl() });
+    if (!ytLyricsMode) {
+      actions.push({ label: "🎤 歌詞付きで探す", onClick: () => {
+        const cb = document.getElementById("ytLyricsMode");
+        if (cb) { cb.checked = true; cb.dispatchEvent(new Event("change")); }
+      } });
+    }
+    showUserError({
+      id: "yt-embed",
+      title: "YouTube の動画を埋め込み再生できませんでした",
+      message: "権利者の設定などで、この動画は他のサイト上では再生できないことがあります。YouTube で直接開くか、別の候補・歌詞付きの検索をお試しください。",
+      detail: lastErrorCode != null ? `error_code: ${lastErrorCode}` : null,
+      actions
+    });
     return;
   }
 
@@ -3234,7 +3418,7 @@ function tryNextVideo(videos, failedIndex) {
     items.forEach((el, i) => el.classList.toggle("yt-video-item--active", i === nextIndex));
   }
 
-  playYTVideo(videos[nextIndex].videoId, videos, nextIndex);
+  playYTVideo(videos[nextIndex].videoId, videos, nextIndex, _ytWantAutoplay);
 }
 
 // 動画リスト + 埋め込みプレーヤーを描画
@@ -3268,8 +3452,9 @@ function renderYouTubeEmbed(container, videos, autoEmbed) {
   // 動画リストをグローバルに保持（tryNextVideoで使う）
   window._ytVideoList = videos;
 
-  // 最初の動画を自動再生（DOM確定を待つため500ms）
-  setTimeout(() => playYTVideo(videos[0].videoId, videos, 0), 500);
+  // 最初の動画を読み込む（自動再生はしない。DOM確定を待つため500ms）
+  clearUserError("yt-embed");
+  setTimeout(() => playYTVideo(videos[0].videoId, videos, 0, false), 500);
 }
 
 // 候補リストからクリックされた動画を埋め込み
@@ -3282,7 +3467,8 @@ function embedYouTubeVideo(videoId, index, clickedEl) {
   clickedEl.classList.add("yt-video-item--active");
 
   const videos = window._ytVideoList || [];
-  playYTVideo(videoId, videos, index);
+  clearUserError("yt-embed");
+  playYTVideo(videoId, videos, index, true);   // 利用者が選んだので再生する
 }
 
 /* ========= MusicBrainz 取得 ========= */
@@ -3535,7 +3721,7 @@ function displayMusicBrainzInfo(r) {
     });
 
     // ⑥ Wikipedia概要を取得・表示
-    fetchWikipedia(r.artist, r.wikidata_id).catch(err => {
+    fetchWikipedia(currentTrackInfo?.artist || r.artist).catch(err => {
       console.error("Wikipedia fetch failed:", err);
     });
     
@@ -3646,6 +3832,86 @@ function showToast(message, type = 'info') {
       document.body.removeChild(toast);
     }, 300);
   }, 3000);
+}
+
+/* ========= ユーザー向けエラー通知（改善のためのリンク付き） =========
+ * 「利用者が困る」エラー（YouTube が読み込めない・プレイリスト追加に失敗 など）は、トーストで消さずに
+ * 画面上部のバナー（#userErrorArea）に残し、次の行動（再試行・別の方法で開く・不具合を報告）を示す。
+ *   showUserError({ id, title, message, detail?, actions:[{label, href|onClick}], report? })
+ *   - id が同じバナーは置き換える（同じエラーが積み重ならない）
+ *   - 「不具合を報告」は GitHub Issue の新規作成画面を、状況入り（バージョン・曲・ブラウザ）で開く。送信前に内容を編集できる
+ */
+const ISSUE_URL = "https://github.com/Sakaaga/musicrecognizer-RT2231-var/issues/new";
+
+function buildIssueUrl(title, detail) {
+  const body = [
+    "## 状況", "（何をしたときに起きたか、わかる範囲で書いてください）", "",
+    "## 自動入力（送信前に不要な部分は消せます）",
+    `- バージョン: v${APP_VERSION}`,
+    `- 時刻: ${new Date().toISOString()}`,
+    `- 曲: ${currentTrackInfo ? `${currentTrackInfo.title} / ${currentTrackInfo.artist}` : "-"}`,
+    `- ブラウザ: ${navigator.userAgent}`,
+    `- 詳細: ${JSON.stringify(detail ?? null).slice(0, 500)}`
+  ].join("\n");
+  return `${ISSUE_URL}?title=${encodeURIComponent(`[不具合] ${title}`)}&body=${encodeURIComponent(body)}`;
+}
+
+function showUserError({ id = "error", title, message, detail = null, actions = [], report = true }) {
+  debugLog(`システム: ユーザー通知 — ${title}`, { id, message, detail }, { status: "error" });
+  const area = document.getElementById("userErrorArea");
+  if (!area) { showToast(title, "error"); return; }
+  clearUserError(id);
+
+  const box = document.createElement("div");
+  box.className = "user-error";
+  box.setAttribute("role", "alert");
+  box.dataset.errId = id;
+
+  const body = document.createElement("div");
+  body.className = "user-error-body";
+  const h = document.createElement("strong"); h.textContent = title; body.appendChild(h);
+  const p = document.createElement("p");      p.textContent = message; body.appendChild(p);
+  if (detail) {
+    const d = document.createElement("code");
+    d.className = "user-error-detail";
+    d.textContent = (typeof detail === "string" ? detail : JSON.stringify(detail)).slice(0, 200);
+    body.appendChild(d);
+  }
+
+  const acts = document.createElement("div");
+  acts.className = "user-error-actions";
+  actions.forEach(a => {
+    let el;
+    if (a.href) {
+      el = document.createElement("a");
+      el.href = a.href; el.target = "_blank"; el.rel = "noopener noreferrer";
+    } else {
+      el = document.createElement("button");
+      el.type = "button"; el.className = "secondary small";
+      el.addEventListener("click", () => { try { a.onClick(); } catch (e) { console.error(e); } });
+    }
+    el.textContent = a.label;
+    acts.appendChild(el);
+  });
+  if (report) {
+    const r = document.createElement("a");
+    r.href = buildIssueUrl(title, { message, detail }); r.target = "_blank"; r.rel = "noopener noreferrer";
+    r.textContent = "🐞 不具合を報告";
+    acts.appendChild(r);
+  }
+
+  const close = document.createElement("button");
+  close.type = "button"; close.className = "user-error-close"; close.setAttribute("aria-label", "閉じる");
+  close.textContent = "✕";
+  close.addEventListener("click", () => box.remove());
+
+  box.append(body, acts, close);
+  area.prepend(box);
+  box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function clearUserError(id) {
+  document.querySelectorAll(`#userErrorArea [data-err-id="${id}"]`).forEach(el => el.remove());
 }
 
 /* ========= 曲情報比較機能 ========= */
@@ -3775,11 +4041,20 @@ async function loadSpotifyPlaylist() {
     const res  = await fetch(`${WORKER_URL}spotify/playlist`, {
       method:  "POST",
       headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ access_token: token })
+      body:    JSON.stringify({ access_token: token, playlist_id: localStorage.getItem("spotify_playlist_id") || null })
     });
     const json = await res.json();
 
-    if (!json.success) throw new Error(json.error);
+    if (!json.success) {
+      if (json.error === "needs_reauth") {
+        clearSpotifyToken();
+        content.innerHTML = `<div class="spotify-playlist-login"><p>Spotify の認証の期限が切れたか、権限が足りません。もう一度ログインしてください。</p>
+          <button onclick="startSpotifyAuth()" class="spotify-playlist-btn">🔑 Spotify に再ログイン</button></div>`;
+        return;
+      }
+      throw new Error(json.detail ? `${json.error}: ${json.detail}` : json.error);
+    }
+    if (json.playlist_id) localStorage.setItem("spotify_playlist_id", json.playlist_id);
 
     if (!json.tracks || json.tracks.length === 0) {
       content.innerHTML = `
@@ -3878,6 +4153,11 @@ async function loadSpotifyPlaylist() {
 
   } catch (err) {
     content.innerHTML = `<div class="spotify-pl-empty">読み込みに失敗しました: ${escapeHtml(err.message)}</div>`;
+    showUserError({
+      id: "spotify-list", title: "Spotify のプレイリストを読み込めませんでした",
+      message: "通信エラー、またはサーバー側のエラーです。時間をおいて再試行してください。",
+      detail: err.message, actions: [{ label: "🔄 再試行", onClick: () => loadSpotifyPlaylist() }]
+    });
   }
 }
 
@@ -3949,23 +4229,73 @@ async function addToSpotifyPlaylist(title, artist, trackUri = null) {
   }
   const btn = document.getElementById("spotifyPlaylistBtn");
   if (btn) { btn.disabled = true; btn.textContent = "追加中…"; }
+  clearUserError("spotify-add");
+
+  const resetBtn = () => { if (btn) { btn.disabled = false; btn.textContent = "🎵 プレイリストに追加"; } };
+  const retry  = { label: "🔄 再試行", onClick: () => addToSpotifyPlaylist(title, artist, trackUri) };
+  const openSp = { label: "🎵 Spotify で検索", href: `https://open.spotify.com/search/${encodeURIComponent(`${title} ${artist}`)}` };
+
   try {
     const res  = await fetch(`${WORKER_URL}spotify/playlist/add`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ access_token: token, title, artist, track_uri: trackUri }),
+      body: JSON.stringify({
+        access_token: token, title, artist, track_uri: trackUri,
+        playlist_id: localStorage.getItem("spotify_playlist_id") || null   // 保存済みの ID があれば、同じプレイリストに追加する
+      }),
     });
     const json = await res.json();
     if (json.success) {
+      if (json.playlist_id) localStorage.setItem("spotify_playlist_id", json.playlist_id);
       showToast("✅ Spotify プレイリストに追加しました", "success");
       if (btn) btn.textContent = "✅ 追加済み";
-    } else {
-      throw new Error(json.error);
+      return;
     }
+
+    // ---- 失敗: 原因ごとに案内する ----
+    const detail = [json.error, json.stage, json.status, json.detail].filter(Boolean).join(" / ");
+    if (json.error === "needs_reauth") {
+      clearSpotifyToken();
+      showUserError({
+        id: "spotify-add", title: "Spotify への再ログインが必要です",
+        message: "Spotify の認証の期限が切れたか、プレイリストを操作する権限が足りません。もう一度ログインしてから、追加をやり直してください。",
+        detail, actions: [{ label: "🔑 Spotify に再ログイン", onClick: () => startSpotifyAuth() }]
+      });
+    } else if (json.error === "track_not_found") {
+      showUserError({
+        id: "spotify-add", title: "Spotify でこの曲が見つかりませんでした",
+        message: "Spotify のカタログに該当する曲がないか、表記が違う可能性があります。Spotify で検索して、手動で追加してください。",
+        detail, actions: [openSp], report: false
+      });
+    } else if (json.error === "internal_error") {
+      showUserError({
+        id: "spotify-add", title: "サーバー側でエラーが起きました",
+        message: "Trackora のサーバー（Cloudflare Worker）で予期しないエラーが起きました。時間をおいて再試行しても直らない場合は、報告をお願いします。",
+        detail, actions: [retry, openSp]
+      });
+    } else {
+      showUserError({
+        id: "spotify-add", title: "プレイリストに追加できませんでした",
+        message: "Spotify への追加に失敗しました。もう一度お試しください。直らない場合は、Spotify で直接追加するか、報告をお願いします。",
+        detail, actions: [retry, openSp]
+      });
+    }
+    resetBtn();
   } catch (err) {
-    showToast(`追加失敗: ${err.message}`, "error");
-    if (btn) { btn.disabled = false; btn.textContent = "🎵 プレイリストに追加"; }
+    // fetch 自体の失敗（オフライン・Worker に届かない・CORS など）
+    showUserError({
+      id: "spotify-add", title: "プレイリストに追加できませんでした（通信エラー）",
+      message: "Trackora のサーバー（Cloudflare Worker）に接続できませんでした。ネットワークを確認して再試行してください。Worker の更新直後は、少し待つと直ることがあります。",
+      detail: err.message, actions: [retry, openSp]
+    });
+    resetBtn();
   }
+}
+
+/** Spotify のトークンを消す（再ログインを促す前に） */
+function clearSpotifyToken() {
+  localStorage.removeItem("spotify_access_token");
+  localStorage.removeItem("spotify_token_expires_at");
 }
 
 /* ========= 共有機能 ========= */
@@ -4242,6 +4572,9 @@ document.addEventListener('DOMContentLoaded', function() {
     
     // デバッグパネル初期化
     initDebugPanel();
+
+    // YouTube「歌詞付きで探す」モード
+    initYouTubeModeToggle();
 
     // WebMCP: サイトのツールを AI エージェントへ公開（対応ブラウザのみ）
     registerWebMcpTools();
