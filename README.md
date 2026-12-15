@@ -1,7 +1,7 @@
 # 🎵 Trackora `v3.8.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
-Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。
+Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
 
 ---
 
