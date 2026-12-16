@@ -43,6 +43,14 @@ Spotify Web API の 2026年2月の変更（プレイリスト作成は `POST /me
    Spotify Developer Dashboard 側の設定変更は不要です
 3. YouTube の「歌詞付きで探す」（`mode: "lyrics"`）も、この更新後に有効になります
 
+## v3.8.2 への更新
+
+- **MusicBrainz** を「検索 → ID で詳細取得」の 2 段階に変更（検索 API は `inc` を無視するため、関係情報・評価などが取れていませんでした）。24 時間キャッシュと、503/429 の再試行付き
+- **Spotify の 403 を原因別に分類**（`needs_reauth` / `spotify_premium_required` / `spotify_user_not_registered` / `spotify_forbidden`）。画面に Spotify の詳細を表示します
+- iTunes 検索に `country=JP` を追加
+
+`worker.js` の全文を貼り替えて Deploy してください（前回と同じ手順）。
+
 ## 動作確認
 
 ```bash

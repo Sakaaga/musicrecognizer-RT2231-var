@@ -3189,3 +3189,9 @@ body.dark .wiki-beta-badge { background: rgba(245,158,11,.18); color: #fcd34d; }
   border: 1px dashed var(--border-dark); border-radius: var(--radius-md); background: var(--bg-surface);
 }
 .art-missing a { font-size: 12px; font-weight: 600; }
+
+/* v3.8.2: MusicBrainz 取得失敗の案内 */
+.mb-message p { margin: 0 0 6px; font-size: 14px; color: var(--txt-secondary); }
+.mb-message small { display: block; margin-bottom: 8px; font-size: 11px; color: var(--txt-muted); word-break: break-all; }
+.mb-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.mb-message-actions a { font-size: 13px; font-weight: 600; }

@@ -3,7 +3,7 @@
   "info": {
     "title": "Trackora Music Recognition API",
     "description": "Cloudflare Worker that proxies ACRCloud fingerprinting and enriches results with MusicBrainz, iTunes, YouTube, Wikipedia and Spotify metadata. Errors are returned as HTTP 200 with {\"success\": false, \"error\": \"<code>\"}.",
-    "version": "3.8.1",
+    "version": "3.8.2",
     "contact": {
       "url": "https://github.com/Sakaaga/musicrecognizer-RT2231-var"
     },
@@ -84,7 +84,7 @@
           "metadata"
         ],
         "summary": "Fetch MusicBrainz recording metadata",
-        "description": "Search MusicBrainz for a recording and return detailed metadata including releases, ISRC codes, genres, works, composers and external URL relations.",
+        "description": "Search MusicBrainz for a recording (best title/artist match among 5 candidates), then look it up by ID to get releases, ISRC codes, genres, works with composers/lyricists, ratings, annotation and external URL relations. Responses are cached for 24 hours; 503/429 from MusicBrainz are retried once. Errors: no_results, musicbrainz_http_<status> (e.g. 503 rate limit), musicbrainz_error.",
         "requestBody": {
           "required": true,
           "content": {
@@ -115,7 +115,7 @@
           "metadata"
         ],
         "summary": "Fetch iTunes / Apple Music metadata",
-        "description": "Search the iTunes Search API for artwork (up to 1200px), 30-second preview URL and Apple Music direct link.",
+        "description": "Search the iTunes Search API (Japan store) for artwork (up to 1200px), 30-second preview URL and Apple Music direct link.",
         "requestBody": {
           "required": true,
           "content": {
@@ -368,7 +368,7 @@
           "spotify"
         ],
         "summary": "List tracks in the Trackora playlist",
-        "description": "Return the tracks of the user's 'Trackora' Spotify playlist (requires a user access token from the OAuth flow).",
+        "description": "Return the tracks of the user's 'Trackora' Spotify playlist (requires a user access token from the OAuth flow). Spotify 401/403 are classified as needs_reauth, spotify_premium_required, spotify_user_not_registered or spotify_forbidden (development-mode apps require the app owner to have Spotify Premium and only allow users registered in the Dashboard).",
         "requestBody": {
           "required": true,
           "content": {
@@ -447,7 +447,7 @@
           "spotify"
         ],
         "summary": "Add track to Spotify playlist",
-        "description": "Add a track to the user's 'Trackora' playlist (created via POST /me/playlists if missing). Uses the February 2026 Spotify Web API (POST /playlists/{id}/items). Errors: needs_reauth (HTTP 401/403 from Spotify; the user must log in again), track_not_found, search_failed, playlist_list_failed, playlist_create_failed, add_failed, internal_error. Failures include `stage`, `status` and `detail`.",
+        "description": "Add a track to the user's 'Trackora' playlist (created via POST /me/playlists if missing). Uses the February 2026 Spotify Web API (POST /playlists/{id}/items). Errors: needs_reauth (HTTP 401/403 from Spotify; the user must log in again), track_not_found, search_failed, playlist_list_failed, playlist_create_failed, add_failed, internal_error. Failures include `stage`, `status` and `detail`. Spotify 401/403 are classified as needs_reauth, spotify_premium_required, spotify_user_not_registered or spotify_forbidden (development-mode apps require the app owner to have Spotify Premium and only allow users registered in the Dashboard).",
         "requestBody": {
           "required": true,
           "content": {
@@ -872,6 +872,16 @@
               "wikidata_id": {
                 "type": "string",
                 "nullable": true
+              },
+              "release_id": {
+                "type": "string",
+                "nullable": true,
+                "description": "First release MBID (for Cover Art Archive)"
+              },
+              "release_group_id": {
+                "type": "string",
+                "nullable": true,
+                "description": "First release-group MBID (for Cover Art Archive)"
               }
             }
           }

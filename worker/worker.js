@@ -1,5 +1,5 @@
 /**
- * Trackora — Cloudflare Worker v3.8.1
+ * Trackora — Cloudflare Worker v3.8.2
  *
  * このファイルは「単一ファイル・ES モジュール・外部依存なし」です。
  * Cloudflare ダッシュボードの Workers → 対象 Worker → コードを編集 に、
@@ -46,6 +46,12 @@
  * OPTIONS プリフライトリクエストも処理する。
  *
  * 変更履歴（このファイル）:
+ *   v3.8.2 — MusicBrainz を「検索 → ID で詳細取得（lookup）」の 2 段階に変更。検索 API は inc を無視するため、
+ *            url-rels・work-rels・評価・アノテーションなどが取れていなかった。Cache API で 24 時間キャッシュし、
+ *            503/429 は 1 回だけ待って再試行（Workers の送信元 IP は共有で、MusicBrainz の 1 リクエスト/秒の制限に当たりやすい）。
+ *            作曲者・作詞者の取得を修正（work-level-rels）。リリース／リリースグループの ID を返す（Cover Art Archive 用）。
+ *            Spotify の 403 を原因別に分類（needs_reauth / spotify_premium_required / spotify_user_not_registered / spotify_forbidden）。
+ *            iTunes 検索に country=JP を追加。
  *   v3.8.0 — Spotify Web API の 2026年2月の仕様変更に対応（POST /me/playlists、/playlists/{id}/items、items[].item）。
  *            プレイリスト追加が「Failed to fetch」になる原因だった未処理例外を、全体の try/catch で JSON エラーにして返す
  *            （例外時は CORS ヘッダーが付かず、ブラウザには通信失敗に見えていた）。
@@ -59,7 +65,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.8.1";
+const WORKER_VERSION = "3.8.2";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -318,7 +324,7 @@ async function handleiTunes(request) {
 
   try {
     const searchTerm = `${artist} ${title}`;
-    const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&media=music&entity=song&limit=3`;
+    const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(searchTerm)}&media=music&entity=song&country=JP&limit=3`;
     const callAt = Date.now();
 
     const res = await fetch(itunesUrl, { headers: { "User-Agent": UA } });
@@ -371,6 +377,52 @@ async function handleiTunes(request) {
 }
 
 
+/* ========= MusicBrainz ========= */
+
+const MB_BASE = "https://musicbrainz.org/ws/2";
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const mbEscape = (v) => String(v).replace(/(["\\])/g, "\\$1");   // Lucene クエリ内の " と \ をエスケープ
+
+/**
+ * MusicBrainz に問い合わせる。
+ *   - Cache API で 24 時間キャッシュ（同じ曲の再認識でリクエストしない）
+ *   - 503 / 429 は 1 回だけ待って再試行
+ * MusicBrainz は IP ごとに 1 リクエスト/秒の制限があり、Workers の送信元 IP は他の利用者と共有のため、
+ * キャッシュと再試行がないと失敗しやすい。
+ */
+async function mbFetch(url) {
+  const cache = (typeof caches !== "undefined" && caches.default) ? caches.default : null;
+  const key   = new Request(url, { method: "GET" });
+  if (cache) {
+    const hit = await cache.match(key);
+    if (hit) { try { return { res: hit, json: await hit.clone().json(), cached: true }; } catch { /* 壊れたキャッシュは無視 */ } }
+  }
+  let res;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    res = await fetch(url, { headers: { "User-Agent": UA, "Accept": "application/json" } });
+    if (res.status !== 503 && res.status !== 429) break;
+    await sleep(1200);
+  }
+  let json = null;
+  try { json = await res.clone().json(); } catch { /* 非 JSON */ }
+  if (res.ok && json && cache) {
+    await cache.put(key, new Response(JSON.stringify(json), {
+      headers: { "Content-Type": "application/json", "Cache-Control": "public, max-age=86400" }
+    }));
+  }
+  return { res, json, cached: false };
+}
+
+/** 検索結果から、曲名・アーティストが最も一致する録音を選ぶ（なければ先頭） */
+function pickRecording(recordings, title, artist) {
+  const norm = (v) => String(v || "").toLowerCase().replace(/[\s\u3000]+/g, "").replace(/[()（）\[\]【】"'’!?！？・.,，、。~〜\-]/g, "");
+  const t = norm(title), a = norm(artist);
+  const credit = (r) => (r["artist-credit"] || []).map((c) => norm(c.name || c.artist?.name)).join("");
+  return recordings.find((r) => norm(r.title) === t && credit(r).includes(a))
+      || recordings.find((r) => norm(r.title) === t)
+      || recordings[0];
+}
+
 async function handleMusicBrainz(request) {
   if (request.method !== "POST") {
     return jsonError("method_not_allowed");
@@ -388,37 +440,55 @@ async function handleMusicBrainz(request) {
     return jsonError("missing_params");
   }
 
-  const query = `recording:"${title}" AND artist:"${artist}"`;
-  const url = `https://musicbrainz.org/ws/2/recording?query=${encodeURIComponent(query)}&fmt=json&limit=1&inc=artists+releases+tags+ratings+genres+isrcs+url-rels+annotation+artist-credits+work-rels`;
-
-  const mbCallAt = Date.now();
+  const t0 = Date.now();
+  const calls = [];   // デバッグ用: 実際に行った上流リクエスト
   try {
-    const res = await fetch(url, {
-      headers: {
-        "User-Agent": UA
-      }
-    });
+    /* ---- ① 検索（候補を 5 件取り、最も一致するものを選ぶ）---- */
+    let query = `recording:"${mbEscape(title)}" AND artist:"${mbEscape(artist)}"`;
+    let searchUrl = `${MB_BASE}/recording?query=${encodeURIComponent(query)}&fmt=json&limit=5`;
+    let search = await mbFetch(searchUrl);
+    calls.push({ step: "search", url: searchUrl, status: search.res.status, cached: search.cached });
 
-    const json = await res.json();
-    const mbDuration = Date.now() - mbCallAt;
-
-    if (!json.recordings || json.recordings.length === 0) {
-      return new Response(
-        JSON.stringify({
-          success: false,
-          error: "no_results",
-          _debug: {
-            upstream_call: { url, duration_ms: mbDuration },
-            upstream_response: { http_status: res.status, total_results: 0 }
-          }
-        }),
-        corsJson()
-      );
+    if (search.res.ok && !(search.json?.recordings?.length)) {
+      // 該当なし → 曲名とアーティストを自由文でもう一度（レート制限のため少し待つ）
+      if (!search.cached) await sleep(1100);
+      query = `${title} ${artist}`;
+      searchUrl = `${MB_BASE}/recording?query=${encodeURIComponent(query)}&fmt=json&limit=5`;
+      search = await mbFetch(searchUrl);
+      calls.push({ step: "search_fallback", url: searchUrl, status: search.res.status, cached: search.cached });
     }
 
-    const r = json.recordings[0];
+    if (!search.res.ok) {
+      return new Response(JSON.stringify({
+        success: false, error: `musicbrainz_http_${search.res.status}`, status: search.res.status,
+        _debug: { upstream_call: calls, upstream_response: { http_status: search.res.status, body: search.json } }
+      }), corsJson());
+    }
+    const recordings = search.json?.recordings || [];
+    if (recordings.length === 0) {
+      return new Response(JSON.stringify({
+        success: false, error: "no_results",
+        _debug: { upstream_call: calls, upstream_response: { http_status: search.res.status, total_results: 0 } }
+      }), corsJson());
+    }
+    const hit = pickRecording(recordings, title, artist);
 
-    // アーティスト情報を取得
+    /* ---- ② ID で詳細取得（lookup）。検索 API は inc を無視するため、関係情報・評価などはここでしか取れない ---- */
+    const RICH = "artists+releases+tags+ratings+genres+isrcs+url-rels+annotation+artist-credits+work-rels+work-level-rels+artist-rels";
+    const SAFE = "artists+releases+tags+ratings+genres+isrcs+url-rels";
+    if (!search.cached) await sleep(1100);   // 1 リクエスト/秒の制限に合わせる
+    let look = await mbFetch(`${MB_BASE}/recording/${hit.id}?inc=${RICH}&fmt=json`);
+    calls.push({ step: "lookup", url: `${MB_BASE}/recording/${hit.id}?inc=${RICH}`, status: look.res.status, cached: look.cached });
+    if (!look.res.ok && look.res.status < 500 && look.res.status !== 429) {
+      // inc の組み合わせが拒否された場合は、安全な組み合わせでやり直す
+      if (!look.cached) await sleep(1100);
+      look = await mbFetch(`${MB_BASE}/recording/${hit.id}?inc=${SAFE}&fmt=json`);
+      calls.push({ step: "lookup_safe", url: `${MB_BASE}/recording/${hit.id}?inc=${SAFE}`, status: look.res.status, cached: look.cached });
+    }
+    const detail = (look.res.ok && look.json) ? look.json : {};   // 失敗しても、検索結果だけで返す
+    const r = { ...hit, ...detail, releases: (hit.releases && hit.releases.length ? hit.releases : detail.releases) || [] };
+
+    // アーティスト情報
     const artistCredits = r["artist-credit"] || [];
     const artists = artistCredits.map(ac => ac.name).join(", ") || "不明";
     const artistDetails = artistCredits.map(ac => ({
@@ -428,14 +498,15 @@ async function handleMusicBrainz(request) {
       disambiguation: ac.artist?.disambiguation
     }));
 
-    // 全リリース情報を取得（複数対応）
+    // リリース情報（最大 5 件）。Cover Art Archive 用に release / release-group の ID も返す
     const releases = r.releases || [];
     const releasesData = releases.slice(0, 5).map(release => {
       const releaseGroup = release["release-group"];
       const media = release.media?.[0];
       const labelInfo = release["label-info"]?.[0];
-
       return {
+        id: release.id || null,
+        release_group_id: releaseGroup?.id || null,
         title: release.title,
         date: release.date,
         country: release.country,
@@ -446,171 +517,113 @@ async function handleMusicBrainz(request) {
         catalog_number: labelInfo?.["catalog-number"],
         media_format: media?.format,
         track_count: media?.["track-count"],
-        track_number: media?.tracks?.find(t => t.id === r.id)?.position,
+        track_number: media?.tracks?.find(t => t.id === r.id)?.position ?? media?.track?.find(t => t.id === r.id)?.number,
         disc_number: null
       };
     });
 
     // 最初のリリース情報（後方互換性のため）
     const firstRelease = releases[0];
-    const releaseTitle = firstRelease?.title;
-    const releaseDate = firstRelease?.date;
-    const releaseCountry = firstRelease?.country;
-    const releaseStatus = firstRelease?.status;
-    const releaseBarcode = firstRelease?.barcode;
-
-    let releaseType = null;
-    let mediaFormat = null;
-    let trackNumber = null;
-    let trackCount = null;
-    let discNumber = null;
-
+    let releaseType = null, mediaFormat = null, trackNumber = null, trackCount = null;
     if (firstRelease) {
       releaseType = firstRelease["release-group"]?.["primary-type"];
-
       const media = firstRelease.media?.[0];
       if (media) {
         mediaFormat = media.format;
         trackCount = media["track-count"];
-
-        const track = media.tracks?.find(t => t.id === r.id);
-        if (track) {
-          trackNumber = track.position;
-        }
+        const track = media.tracks?.find(t => t.id === r.id) || media.track?.find(t => t.id === r.id);
+        if (track) trackNumber = track.position ?? track.number;
       }
     }
-
     const labelInfo = firstRelease?.["label-info"]?.[0];
-    const labelName = labelInfo?.label?.name;
-    const catalogNumber = labelInfo?.["catalog-number"];
 
-    const isrcs = r.isrcs || [];
-    const duration = r.length;
-
-    const tags = r.tags?.slice(0, 10).map(t => ({
-      name: t.name,
-      count: t.count
-    })) || [];
-
-    const genres = r.genres?.slice(0, 10).map(g => ({
-      name: g.name,
-      count: g.count
-    })) || [];
-
-    const rating = r.rating?.value;
-    const ratingCount = r.rating?.["votes-count"];
-    const annotation = r.annotation;
+    const tags = (r.tags || []).slice(0, 10).map(t => ({ name: t.name, count: t.count }));
+    const genres = (r.genres || []).slice(0, 10).map(g => ({ name: g.name, count: g.count }));
 
     const relations = r.relations || [];
-    const urls = relations
-      .filter(rel => rel["target-type"] === "url")
-      .map(rel => ({
-        type: rel["target-type"],
-        url: rel.url?.resource,
-        label: rel["type"]
-      }));
-
-    // MusicBrainzが持つYouTube URLを直接取得
-    const youtubeUrl = relations
-      .filter(rel => rel["target-type"] === "url")
-      .map(rel => rel.url?.resource || "")
-      .find(u => u.includes("youtube.com") || u.includes("youtu.be")) || null;
-
-    // Wikidata ID を抽出（Wikipedia取得に使用）
-    const wikidataUrl = relations
-      .filter(rel => rel["target-type"] === "url")
-      .map(rel => rel.url?.resource || "")
-      .find(u => u.includes("wikidata.org/wiki/")) || null;
+    const urlRels = relations.filter(rel => rel["target-type"] === "url");
+    const urls = urlRels.map(rel => ({ type: rel["target-type"], url: rel.url?.resource, label: rel["type"] }));
+    const resources = urlRels.map(rel => rel.url?.resource || "");
+    const youtubeUrl = resources.find(u => u.includes("youtube.com") || u.includes("youtu.be")) || null;
+    const wikidataUrl = resources.find(u => u.includes("wikidata.org/wiki/")) || null;
     const wikidataId = wikidataUrl ? wikidataUrl.split("/wiki/")[1] : null;
 
-    const workRelations = relations.filter(rel => rel.type === "performance");
-    const works = workRelations.map(rel => ({
-      title: rel.work?.title,
-      type: rel.work?.type,
-      composers: rel.work?.["artist-relation"]?.filter(ar => ar.type === "composer").map(ar => ar.artist?.name) || [],
-      lyricists: rel.work?.["artist-relation"]?.filter(ar => ar.type === "lyricist").map(ar => ar.artist?.name) || []
-    }));
-
-    const mbDebug = {
-      upstream_call: {
-        url,
-        query: url.split("query=")[1]?.split("&")[0] || "",
-        duration_ms: Date.now() - mbCallAt
-      },
-      upstream_response: {
-        http_status: res.status,
-        total_results: json.recordings.length,
-        used_index: 0,
-        score: r.score,
-        release_count: releases.length,
-        has_youtube_url: !!youtubeUrl,
-        wikidata_id: wikidataId,
-        raw_recording: {
-          id: r.id,
-          title: r.title,
-          length: r.length,
-          disambiguation: r.disambiguation,
-          "artist-credit": r["artist-credit"],
-          relations: r.relations,
-          tags: r.tags,
-          genres: r.genres,
-          rating: r.rating,
-          isrcs: r.isrcs,
-          releases: r.releases?.slice(0, 5)
-        }
-      }
-    };
+    // 楽曲（Work）と作曲者・作詞者（work-level-rels の work.relations）
+    const works = relations.filter(rel => rel.type === "performance" && rel.work).map(rel => {
+      const wr = rel.work.relations || [];
+      const names = (types) => wr.filter(x => types.includes(x.type)).map(x => x.artist?.name).filter(Boolean);
+      return {
+        title: rel.work.title,
+        type: rel.work.type,
+        composers: names(["composer", "writer"]),
+        lyricists: names(["lyricist"])
+      };
+    });
 
     return new Response(
       JSON.stringify({
         success: true,
-        _debug: mbDebug,
+        _debug: {
+          upstream_call: calls,
+          upstream_response: {
+            total_results: recordings.length,
+            picked_id: hit.id,
+            score: hit.score,
+            release_count: releases.length,
+            has_youtube_url: !!youtubeUrl,
+            wikidata_id: wikidataId,
+            lookup_ok: look.res.ok,
+            duration_ms: Date.now() - t0
+          }
+        },
         recording: {
           id: r.id,
           title: r.title,
           artist: artists,
           artist_details: artistDetails,
-          score: r.score,
-          duration: duration,
-          isrcs: isrcs,
+          score: hit.score,
+          duration: r.length,
+          isrcs: r.isrcs || [],
 
           // 最初のRelease情報（後方互換性）
-          release_title: releaseTitle,
-          release_date: releaseDate,
-          release_country: releaseCountry,
-          release_status: releaseStatus,
+          release_title: firstRelease?.title,
+          release_date: firstRelease?.date,
+          release_country: firstRelease?.country,
+          release_status: firstRelease?.status,
           release_type: releaseType,
-          release_barcode: releaseBarcode,
+          release_barcode: firstRelease?.barcode,
+          release_id: firstRelease?.id || null,
+          release_group_id: firstRelease?.["release-group"]?.id || null,
 
-          // 全Release情報（新規追加）
+          // 全Release情報
           releases: releasesData,
 
           // Label情報
-          label_name: labelName,
-          catalog_number: catalogNumber,
+          label_name: labelInfo?.label?.name,
+          catalog_number: labelInfo?.["catalog-number"],
 
           // Track情報
           track_number: trackNumber,
           track_count: trackCount,
-          disc_number: discNumber,
+          disc_number: null,
           media_format: mediaFormat,
 
           // メタデータ
-          tags: tags,
-          genres: genres,
-          rating: rating,
-          rating_count: ratingCount,
-          annotation: annotation,
+          tags,
+          genres,
+          rating: r.rating?.value,
+          rating_count: r.rating?.["votes-count"],
+          annotation: r.annotation,
           disambiguation: r.disambiguation || null,
 
           // 外部リンク
-          urls: urls,
-          works: works,
+          urls,
+          works,
 
           // MusicBrainzが保持するYouTube URL（あれば）
           youtube_url: youtubeUrl,
 
-          // Wikidata ID（Wikipediaアーティスト情報取得に使用）
+          // Wikidata ID
           wikidata_id: wikidataId
         }
       }),
@@ -621,10 +634,8 @@ async function handleMusicBrainz(request) {
       JSON.stringify({
         success: false,
         error: "musicbrainz_error",
-        _debug: {
-          upstream_call: { url, duration_ms: Date.now() - mbCallAt },
-          upstream_response: { error: error.message }
-        }
+        detail: String(error?.message ?? error),
+        _debug: { upstream_call: calls, upstream_response: { error: String(error?.message ?? error), duration_ms: Date.now() - t0 } }
       }),
       corsJson()
     );
@@ -1180,13 +1191,32 @@ async function spotifyCall(url, init) {
   return { ok: res.ok, status: res.status, json, message };
 }
 
-/** Spotify のエラー応答を { success:false, error, status, detail } に変換する */
+/**
+ * Spotify の 401/403 を原因別に分類する。
+ *   401                                 → needs_reauth（トークン失効）
+ *   403 + "scope"                       → needs_reauth（権限不足。再ログインで直る）
+ *   403 + "premium"                     → spotify_premium_required（開発モードは、アプリ所有者の Premium が必要）
+ *   403 + "not registered" / dashboard  → spotify_user_not_registered（開発モードは、ユーザー管理に登録したアカウントのみ）
+ *   その他の 403                        → spotify_forbidden
+ */
+function classifySpotifyAuthError(r) {
+  if (!r) return null;
+  const m = String(r.message || "").toLowerCase();
+  if (r.status === 401) return "needs_reauth";
+  if (r.status === 403) {
+    if (/scope/.test(m)) return "needs_reauth";
+    if (/premium/.test(m)) return "spotify_premium_required";
+    if (/not registered|dashboard|user may not/.test(m)) return "spotify_user_not_registered";
+    return "spotify_forbidden";
+  }
+  return null;
+}
+
+/** Spotify のエラー応答を { success:false, error, stage, status, detail } に変換する */
 function spotifyFail(code, r) {
-  // 401/403 はトークン期限切れ・権限不足（スコープ追加後の再ログインを含む）
-  const needsReauth = r && (r.status === 401 || r.status === 403);
   return new Response(JSON.stringify({
     success: false,
-    error: needsReauth ? "needs_reauth" : code,
+    error: classifySpotifyAuthError(r) || code,
     stage: code,
     status: r?.status ?? null,
     detail: r?.message || ""

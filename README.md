@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.8.1`
+# 🎵 Trackora `v3.8.2`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -294,8 +294,9 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 **Worker 側（`handleMusicBrainz()`）：**
 
-- クエリ：`recording:"タイトル" AND artist:"アーティスト"`
-- `inc` パラメータ：`artists+releases+tags+ratings+genres+isrcs+url-rels+annotation+artist-credits+work-rels`
+- **2 段階で取得**: ① 検索（`recording:"タイトル" AND artist:"アーティスト"`、5 件）で最も一致する録音を選ぶ → ② ID で詳細取得（lookup）。検索 API は `inc` を無視するため、関係情報（url-rels・work-rels）・評価・アノテーションは lookup でしか取れない
+- Cache API で 24 時間キャッシュし、503/429 は 1 回だけ待って再試行（MusicBrainz は IP ごとに 1 リクエスト/秒の制限。Workers の送信元 IP は共有のため当たりやすい）
+- 取得できない場合は、画面に理由と、再試行・MusicBrainz で検索・不具合報告のリンクを表示
 - `url-rels` から Wikidata ID・YouTube URL を抽出してレスポンスに含める
 
 **フロント表示項目：**
@@ -372,7 +373,7 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 画像の優先順位（高品質優先）：iTunes 1200px → Spotify → Deezer
 
-v3.8.0 から、ジャケットは **Apple Music（iTunes）→ Spotify** の順に、実際に読み込めるかを確かめて採用します。どちらも使えない場合は、カード内に「ジャケット画像を取得できませんでした」の案内（再取得・画像検索・不具合の報告）を出します。
+ジャケットは、次の順に実際に読み込めるかを確かめて採用します: **Apple Music（Worker 経由）→ Spotify → Apple Music（ブラウザから直接・JSONP）→ Deezer（JSONP）→ Cover Art Archive（MusicBrainz の ID）**。ACRCloud の Deezer アルバム ID は `api.deezer.com/album/{id}/image` で画像化します。どれも使えない場合は、カード内に「ジャケット画像を取得できませんでした」の案内（再取得・画像検索・不具合の報告）を出します。
 
 ---
 
@@ -760,6 +761,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.7.9** | **robots.txt の学習方針を一部変更**。GPTBot・ClaudeBot・anthropic-ai・Google-Extended・Applebot-Extended を `Allow`（学習・検索ともに利用可）に変更。CCBot・Bytespider・Meta-ExternalAgent・Diffbot・Omgilibot・Omgili・cohere-ai は引き続き `Disallow`。 |
 | **v3.8.0** | **YouTube / Spotify / ジャケット / Wikipedia の改善**。YouTube: 自動再生をやめ（クリックしたときだけ再生）、「🎤 歌詞付きで探す」モード（検索ワードに「歌詞 lyrics」）を追加、Space キーの再生/一時停止が効かなかった不具合を修正。ユーザー向けエラー通知（`showUserError`）を追加し、YouTube の読み込み・再生・検索の失敗、プレイリスト追加の失敗に原因別の案内と、再試行・直接開くリンク・不具合報告（GitHub Issue 作成）を表示。Spotify: 2026年2月の Web API 変更（`/me/playlists`・`/playlists/{id}/items`・`items[].item`）に Worker を対応、プレイリスト追加が「Failed to fetch」になる原因だった Worker の未処理例外を JSON エラーに（全体 try/catch）、`playlist-read-private` スコープと保存済み `playlist_id` でプレイリストの重複作成を防止（**Worker の更新と Spotify の再ログインが必要**）。ジャケット: Apple Music → Spotify の多段取得と、取得失敗時の案内。Wikipedia: ベータ版と明記し、アーティスト名のみで検索。クッキーポリシーに `spotify_playlist_id` を追記。 |
 | **v3.8.1** | **Vercel のビルド失敗を修正**。`middleware.js` の Markdown テンプレート内に、エスケープされていないバッククォートがあり（v3.7.7 で混入）、`Unexpected "."` で v3.7.7 以降のデプロイがすべて失敗していた。エスケープして修正。再発防止として、JS の構文・JSON の妥当性を push / PR ごとに検査する GitHub Actions（`checks.yml`）を追加。 |
+| **v3.8.2** | **MusicBrainz・ジャケット・Spotify の修正**。MusicBrainz を「検索 → ID で詳細取得」の 2 段階にし（検索 API は `inc` を無視していた）、24 時間キャッシュと 503/429 の再試行、作曲者・作詞者の取得を修正、取得失敗時は理由と再試行・検索・報告のリンクを表示。ジャケットの取得元を追加（ブラウザから iTunes / Deezer を JSONP、MusicBrainz の ID から Cover Art Archive）し、ACRCloud の Deezer URL の誤りを修正。Spotify の 403 を原因別に分類（再ログイン／開発モードの Premium 制限／ユーザー管理未登録）して Spotify の詳細を画面に表示、再ログイン完了時に古い案内を消してプレイリストを自動で再読み込み。クッキーポリシーにジャケット取得元（Apple・Deezer・Cover Art Archive）を追記。**Worker の貼り替えが必要**。 |
 
 ---
 

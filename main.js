@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.8.1";
+const APP_VERSION = "3.8.2";
 
 /* ========= クラウド同期 設定 ========= */
 /**
@@ -920,7 +920,7 @@ function renderCandidateCard(m, i, conf, artist) {
   if (m.external_metadata?.spotify?.album?.images?.[0]?.url) {
     albumArt = m.external_metadata.spotify.album.images[0].url;
   } else if (m.external_metadata?.deezer?.album?.id) {
-    albumArt = `https://e-cdns-images.dzcdn.net/images/cover/${m.external_metadata.deezer.album.id}/500x500.jpg`;
+    albumArt = `https://api.deezer.com/album/${encodeURIComponent(m.external_metadata.deezer.album.id)}/image?size=big`;
   }
 
   const cardDiv = document.createElement('div');
@@ -1047,7 +1047,7 @@ function activateCandidate(m, artist, conf, cardDiv) {
   }
 
   // MusicBrainz（→内部でYouTubeも起動）
-  fetchMusicBrainz(m.title, artist).catch(e => console.error('MusicBrainz:', e));
+  const mbP = fetchMusicBrainz(m.title, artist).catch(e => { console.error('MusicBrainz:', e); return null; });
 
 
   // ① Spotify 埋め込みプレーヤー
@@ -1083,7 +1083,7 @@ function activateCandidate(m, artist, conf, cardDiv) {
   });
 
   // ジャケット: Apple Music → Spotify の順に試し、読み込めたものを使う。どれもだめなら案内を出す
-  if (cardDiv) resolveAlbumArt(cardDiv, spotifyP, itunesP);
+  if (cardDiv) resolveAlbumArt(cardDiv, spotifyP, itunesP, mbP);
 }
 
 /* ========= ジャケット画像 ========= */
@@ -1128,25 +1128,99 @@ function setCardAlbumArt(cardDiv, { url, orig, src }) {
   if (body) body.insertBefore(container, body.firstChild);
 }
 
-/** Apple Music → Spotify の順にジャケットを探す。ACRCloud 由来の最初の画像が表示できていればそれを残す */
-async function resolveAlbumArt(cardDiv, spotifyP, itunesP) {
-  const [t, it] = await Promise.all([spotifyP, itunesP]);
-  const cands = [];
-  if (it?.url600) cands.push({ url: it.url600, orig: it.url1200 || it.url600, src: 'Apple Music / iTunes' });
-  const sp = t?.album?.images?.[0]?.url;
-  if (sp) cands.push({ url: sp, orig: sp, src: 'Spotify' });
+/**
+ * JSONP で外部 API を呼ぶ（Apple の iTunes Search API・Deezer API は callback パラメータ対応）。
+ * Cloudflare Worker 経由が失敗する（共有 IP の制限など）ときの、ブラウザからの直接取得に使う。
+ */
+function jsonp(url, ms = 8000) {
+  return new Promise((resolve, reject) => {
+    const cb = `__jsonp_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    const el = document.createElement("script");
+    let timer;
+    const done = (fn, v) => { clearTimeout(timer); delete window[cb]; el.remove(); fn(v); };
+    timer = setTimeout(() => done(reject, new Error("timeout")), ms);
+    window[cb] = (data) => done(resolve, data);
+    el.onerror = () => done(reject, new Error("script_error"));
+    el.src = url + (url.includes("?") ? "&" : "?") + `callback=${cb}`;
+    document.head.appendChild(el);
+  });
+}
 
-  for (const c of cands) {
-    if (await preloadImage(c.url)) {
-      setCardAlbumArt(cardDiv, c);
-      if (currentTrackInfo && !currentTrackInfo.albumArt) currentTrackInfo.albumArt = c.url;
-      return;
+/** Apple Music（iTunes Search API。日本ストア）からブラウザで直接ジャケットを探す */
+async function fetchItunesJsonp(title, artist) {
+  const k = _cacheGet("itunes-direct", title, artist);
+  if (k !== null) return k || null;
+  const data = await jsonp(`https://itunes.apple.com/search?term=${encodeURIComponent(`${artist} ${title}`)}&media=music&entity=song&country=JP&limit=3`);
+  const it = data?.results?.find(r => r.artworkUrl100);
+  const out = it ? {
+    url600:  it.artworkUrl100.replace("100x100", "600x600"),
+    url1200: it.artworkUrl100.replace("100x100", "1200x1200")
+  } : null;
+  _cacheSet("itunes-direct", title, artist, out || false);
+  return out;
+}
+
+/** Deezer（検索 API）からブラウザで直接ジャケットを探す */
+async function fetchDeezerJsonp(title, artist) {
+  const k = _cacheGet("deezer-direct", title, artist);
+  if (k !== null) return k || null;
+  const q = `artist:"${artist.replace(/"/g, "")}" track:"${title.replace(/"/g, "")}"`;
+  const data = await jsonp(`https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=1&output=jsonp`);
+  const al = data?.data?.[0]?.album;
+  const url = al?.cover_xl || al?.cover_big || al?.cover_medium || null;
+  _cacheSet("deezer-direct", title, artist, url || false);
+  return url;
+}
+
+/** MusicBrainz の ID から Cover Art Archive の画像 URL を作る（リリースグループ → 各リリースの順） */
+function caaCandidates(mb) {
+  const c = [];
+  const add = (u) => { if (u && !c.some(x => x.url === u)) c.push({ url: u, orig: u.replace("front-500", "front"), src: "Cover Art Archive" }); };
+  if (mb?.release_group_id) add(`https://coverartarchive.org/release-group/${mb.release_group_id}/front-500`);
+  (mb?.releases || []).slice(0, 3).forEach(r => {
+    if (r.release_group_id) add(`https://coverartarchive.org/release-group/${r.release_group_id}/front-500`);
+    if (r.id) add(`https://coverartarchive.org/release/${r.id}/front-500`);
+  });
+  return c;
+}
+
+/**
+ * ジャケットを探す。次の順に試し、実際に読み込めたものを使う。
+ *   Apple Music（Worker 経由）→ Spotify → Apple Music（ブラウザ直接）→ Deezer → Cover Art Archive（MusicBrainz）
+ * ACRCloud 由来の最初の画像が表示できていれば、それも残す。どれもだめなら案内を出す。
+ */
+async function resolveAlbumArt(cardDiv, spotifyP, itunesP, mbP = Promise.resolve(null)) {
+  const title = cardDiv.dataset.title || "", artist = cardDiv.dataset.artist || "";
+  const tryList = async (cands) => {
+    for (const c of cands) {
+      if (await preloadImage(c.url)) {
+        setCardAlbumArt(cardDiv, c);
+        if (currentTrackInfo && !currentTrackInfo.albumArt) currentTrackInfo.albumArt = c.url;
+        return true;
+      }
     }
-  }
+    return false;
+  };
+
+  const [t, it] = await Promise.all([spotifyP, itunesP]);
+  const first = [];
+  if (it?.url600) first.push({ url: it.url600, orig: it.url1200 || it.url600, src: "Apple Music / iTunes" });
+  const sp = t?.album?.images?.[0]?.url;
+  if (sp) first.push({ url: sp, orig: sp, src: "Spotify" });
+  if (await tryList(first)) return;
+
+  // 追加の取得元（ブラウザから直接）
+  const itD = await fetchItunesJsonp(title, artist).catch(() => null);
+  if (itD && await tryList([{ url: itD.url600, orig: itD.url1200, src: "Apple Music（ブラウザ直接）" }])) return;
+  const dz = await fetchDeezerJsonp(title, artist).catch(() => null);
+  if (dz && await tryList([{ url: dz, orig: dz, src: "Deezer" }])) return;
+  const mb = await Promise.resolve(mbP).catch(() => null);
+  if (mb && await tryList(caaCandidates(mb))) return;
+
   // どの取得元も使えなかった。最初から表示されている画像があれば、それで足りる
-  const existing = cardDiv.querySelector('.album-art');
-  if (existing && existing.complete && existing.naturalWidth > 0 && existing.style.display !== 'none') return;
-  existing?.closest('.album-art-container')?.remove();
+  const existing = cardDiv.querySelector(".album-art");
+  if (existing && existing.complete && existing.naturalWidth > 0 && existing.style.display !== "none") return;
+  existing?.closest(".album-art-container")?.remove();
   markArtMissing(cardDiv);
 }
 
@@ -1169,7 +1243,8 @@ function markArtMissing(cardDiv) {
     resolveAlbumArt(
       cardDiv,
       fetchSpotifyTrackInfo(title, artist, null).catch(() => null),
-      fetchItunesArtwork(title, artist).catch(() => null)
+      fetchItunesArtwork(title, artist).catch(() => null),
+      Promise.resolve(_cacheGet("mb", title, artist))
     );
   });
   const search = document.createElement('a');
@@ -3473,13 +3548,13 @@ function embedYouTubeVideo(videoId, index, clickedEl) {
 
 /* ========= MusicBrainz 取得 ========= */
 async function fetchMusicBrainz(title, artist) {
-  if (!mbDetail) return;
+  if (!mbDetail) return null;
 
   const cached = _cacheGet("mb", title, artist);
   if (cached) {
     debugLog("MusicBrainz: キャッシュ使用", { title, artist });
     displayMusicBrainzInfo(cached);
-    return;
+    return cached;
   }
 
   mbDetail.textContent = "MusicBrainz 取得中…";
@@ -3508,17 +3583,56 @@ async function fetchMusicBrainz(title, artist) {
     debugLogWorker("MusicBrainz", json, res.status);
 
     if (!json.success) {
-      mbDetail.textContent = "MusicBrainz 情報なし";
-      return;
+      renderMusicBrainzMessage(title, artist, json.error || "unknown");
+      return null;
     }
 
     _cacheSet("mb", title, artist, json.recording);
     displayMusicBrainzInfo(json.recording);
+    return json.recording;
 
   } catch (error) {
     debugLog("MusicBrainz: エラー", { message: error.message }, { status: "error" });
-    mbDetail.textContent = "MusicBrainz 取得失敗";
+    renderMusicBrainzMessage(title, artist, "network_error", error.message);
+    return null;
   }
+}
+
+/** MusicBrainz が取得できなかったとき: 理由・再試行・MusicBrainz で直接探すリンクを出す */
+function renderMusicBrainzMessage(title, artist, code, detail = "") {
+  if (!mbDetail) return;
+  let text;
+  if (code === "no_results")                 text = "MusicBrainz に該当する情報が見つかりませんでした。";
+  else if (/^musicbrainz_http_(503|429)$/.test(code)) text = "MusicBrainz が混み合っています（アクセス制限）。少し待ってから、もう一度お試しください。";
+  else if (code === "network_error")         text = "Trackora のサーバー（Cloudflare Worker）に接続できませんでした。";
+  else                                       text = "MusicBrainz の情報を取得できませんでした。";
+
+  const box = document.createElement("div");
+  box.className = "card mb-message";
+  const p = document.createElement("p"); p.textContent = text; box.appendChild(p);
+  const small = document.createElement("small");
+  small.textContent = [code, detail].filter(Boolean).join(" / ");
+  box.appendChild(small);
+
+  const acts = document.createElement("div"); acts.className = "mb-message-actions";
+  if (code !== "no_results") {
+    const retry = document.createElement("button");
+    retry.type = "button"; retry.className = "secondary small"; retry.textContent = "🔄 再試行";
+    retry.addEventListener("click", () => fetchMusicBrainz(title, artist));
+    acts.appendChild(retry);
+  }
+  const link = document.createElement("a");
+  link.href = `https://musicbrainz.org/search?query=${encodeURIComponent(`${title} ${artist}`)}&type=recording`;
+  link.target = "_blank"; link.rel = "noopener noreferrer"; link.textContent = "🔎 MusicBrainz で検索";
+  acts.appendChild(link);
+  if (code !== "no_results") {
+    const rep = document.createElement("a");
+    rep.href = buildIssueUrl("MusicBrainz を取得できない", { code, detail, title, artist });
+    rep.target = "_blank"; rep.rel = "noopener noreferrer"; rep.textContent = "🐞 不具合を報告";
+    acts.appendChild(rep);
+  }
+  box.appendChild(acts);
+  mbDetail.replaceChildren(box);
 }
 
 function displayMusicBrainzInfo(r) {
@@ -3742,7 +3856,7 @@ function toggleArtSize(img) {
 
 async function downloadArt(url, filename) {
   // アートワーク URL は信頼できる CDN ドメインのみ許可（オープンリダイレクト対策）
-  const ALLOWED_CDN = /^https:\/\/(is\d*\.mzstatic\.com|i\.scdn\.co|e-cdns-images\.dzcdn\.net|img\.youtube\.com|lh\d*\.googleusercontent\.com)\//;
+  const ALLOWED_CDN = /^https:\/\/(is\d*\.mzstatic\.com|i\.scdn\.co|e-cdns-images\.dzcdn\.net|api\.deezer\.com|cdn-images\.dzcdn\.net|coverartarchive\.org|img\.youtube\.com|lh\d*\.googleusercontent\.com)\//;
   if (!url || !ALLOWED_CDN.test(url)) {
     showToast('ダウンロードできないURLです', 'error');
     return;
@@ -3780,7 +3894,7 @@ function copyArtUrl(url) {
 }
 
 function openArtNewTab(url) {
-  const ALLOWED_CDN = /^https:\/\/(is\d*\.mzstatic\.com|i\.scdn\.co|e-cdns-images\.dzcdn\.net|img\.youtube\.com|lh\d*\.googleusercontent\.com)\//;
+  const ALLOWED_CDN = /^https:\/\/(is\d*\.mzstatic\.com|i\.scdn\.co|e-cdns-images\.dzcdn\.net|api\.deezer\.com|cdn-images\.dzcdn\.net|coverartarchive\.org|img\.youtube\.com|lh\d*\.googleusercontent\.com)\//;
   if (!url || !ALLOWED_CDN.test(url)) {
     showToast('開けないURLです', 'error');
     return;
@@ -4046,10 +4160,11 @@ async function loadSpotifyPlaylist() {
     const json = await res.json();
 
     if (!json.success) {
-      if (json.error === "needs_reauth") {
-        clearSpotifyToken();
-        content.innerHTML = `<div class="spotify-playlist-login"><p>Spotify の認証の期限が切れたか、権限が足りません。もう一度ログインしてください。</p>
+      if (["needs_reauth", "spotify_premium_required", "spotify_user_not_registered", "spotify_forbidden"].includes(json.error)) {
+        const why = [json.status, json.detail].filter(Boolean).join(" ");
+        content.innerHTML = `<div class="spotify-playlist-login"><p>Spotify のプレイリストを読み込めませんでした。${escapeHtml(why)}</p>
           <button onclick="startSpotifyAuth()" class="spotify-playlist-btn">🔑 Spotify に再ログイン</button></div>`;
+        showSpotifyFailure(json, "spotify-list", { label: "🔄 再試行", onClick: () => loadSpotifyPlaylist() });
         return;
       }
       throw new Error(json.detail ? `${json.error}: ${json.detail}` : json.error);
@@ -4204,8 +4319,13 @@ async function startSpotifyAuth() {
       if (popup?.closed) {
         clearInterval(timer);
         const token = getSpotifyToken();
-        if (token) showToast("Spotify 連携完了 ✓", "success");
-        else        showToast("Spotify 連携がキャンセルされました", "info");
+        if (token) {
+          showToast("Spotify 連携完了 ✓", "success");
+          clearUserError("spotify-add"); clearUserError("spotify-list");
+          loadSpotifyPlaylist();   // 古い「再ログインしてください」の表示を更新する
+        } else {
+          showToast("Spotify 連携がキャンセルされました", "info");
+        }
       }
     }, 500);
   } catch (err) {
@@ -4254,13 +4374,8 @@ async function addToSpotifyPlaylist(title, artist, trackUri = null) {
 
     // ---- 失敗: 原因ごとに案内する ----
     const detail = [json.error, json.stage, json.status, json.detail].filter(Boolean).join(" / ");
-    if (json.error === "needs_reauth") {
-      clearSpotifyToken();
-      showUserError({
-        id: "spotify-add", title: "Spotify への再ログインが必要です",
-        message: "Spotify の認証の期限が切れたか、プレイリストを操作する権限が足りません。もう一度ログインしてから、追加をやり直してください。",
-        detail, actions: [{ label: "🔑 Spotify に再ログイン", onClick: () => startSpotifyAuth() }]
-      });
+    if (showSpotifyFailure(json, "spotify-add", retry)) {
+      // 原因別の案内を表示済み
     } else if (json.error === "track_not_found") {
       showUserError({
         id: "spotify-add", title: "Spotify でこの曲が見つかりませんでした",
@@ -4290,6 +4405,40 @@ async function addToSpotifyPlaylist(title, artist, trackUri = null) {
     });
     resetBtn();
   }
+}
+
+/**
+ * Spotify のエラーを利用者向けに表示する。表示したら true。
+ *   needs_reauth                  → 再ログイン
+ *   spotify_premium_required      → 開発モードの制限（アプリ所有者の Premium が必要）
+ *   spotify_user_not_registered   → 開発モードの制限（ユーザー管理に未登録のアカウント）
+ *   spotify_forbidden             → その他の 403
+ * Spotify が返した詳細（status / detail）を画面に出し、原因を特定できるようにする。
+ */
+function showSpotifyFailure(json, id, retry) {
+  const detail = [json.error, json.stage, json.status, json.detail].filter(Boolean).join(" / ");
+  const dash = { label: "🛠 Spotify Developer Dashboard", href: "https://developer.spotify.com/dashboard" };
+  const relogin = { label: "🔑 Spotify に再ログイン", onClick: () => { clearSpotifyToken(); startSpotifyAuth(); } };
+  if (json.error === "needs_reauth") {
+    clearSpotifyToken();
+    showUserError({ id, title: "Spotify への再ログインが必要です",
+      message: "Spotify の認証の期限が切れたか、プレイリストを操作する権限が足りません。ログインし直してください。", detail, actions: [relogin] });
+  } else if (json.error === "spotify_premium_required") {
+    showUserError({ id, title: "Spotify の開発モードの制限に当たっています",
+      message: "2026年2月の変更で、開発モードのアプリは、所有者のアカウントが Spotify Premium でないと API が 403 で拒否されます。Premium の登録状態を確認してください（Dashboard でアプリを確認できます）。",
+      detail, actions: [dash, ...(retry ? [retry] : [])] });
+  } else if (json.error === "spotify_user_not_registered") {
+    showUserError({ id, title: "このアカウントは、アプリのユーザー管理に登録されていません",
+      message: "開発モードのアプリは、Dashboard の User Management に登録したアカウント（最大5人）だけが使えます。ログイン中の Spotify アカウントのメールアドレスを追加してください。",
+      detail, actions: [dash, ...(retry ? [retry] : [])] });
+  } else if (json.error === "spotify_forbidden") {
+    showUserError({ id, title: "Spotify が操作を拒否しました（403）",
+      message: "原因は下の詳細に出ています。開発モードの制限（所有者の Premium・ユーザー登録）や、アプリの設定を確認してください。",
+      detail, actions: [dash, relogin, ...(retry ? [retry] : [])] });
+  } else {
+    return false;
+  }
+  return true;
 }
 
 /** Spotify のトークンを消す（再ログインを促す前に） */
