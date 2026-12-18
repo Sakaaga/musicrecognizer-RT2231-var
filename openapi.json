@@ -3,7 +3,7 @@
   "info": {
     "title": "Trackora Music Recognition API",
     "description": "Cloudflare Worker that proxies ACRCloud fingerprinting and enriches results with MusicBrainz, iTunes, YouTube, Wikipedia and Spotify metadata. Errors are returned as HTTP 200 with {\"success\": false, \"error\": \"<code>\"}.",
-    "version": "3.8.2",
+    "version": "3.9.0",
     "contact": {
       "url": "https://github.com/Sakaaga/musicrecognizer-RT2231-var"
     },
@@ -222,7 +222,7 @@
           "spotify"
         ],
         "summary": "Fetch Spotify track details",
-        "description": "Retrieve track details (duration, preview URL, popularity, album art) using Spotify Client Credentials flow. Uses track_id for direct lookup if provided, otherwise searches by title and artist.",
+        "description": "Retrieve track details (duration, preview URL, popularity, album art) using Spotify Client Credentials flow. Uses track_id for direct lookup if provided, otherwise searches by title and artist. Note: since February 2026, Spotify Development Mode apps only work if the app owner has Spotify Premium; the Trackora front end does not use this endpoint by default.",
         "requestBody": {
           "required": true,
           "content": {
@@ -269,7 +269,7 @@
           "spotify"
         ],
         "summary": "Get Spotify OAuth authorization URL",
-        "description": "Returns a Spotify OAuth 2.0 authorization URL. Scopes: playlist-modify-public, playlist-modify-private, playlist-read-private (the last one was added in v3.8.0; existing users must log in again once).",
+        "description": "Returns a Spotify OAuth 2.0 authorization URL. Scopes: playlist-modify-public, playlist-modify-private, playlist-read-private (the last one was added in v3.8.0; existing users must log in again once). Note: since February 2026, Spotify Development Mode apps only work if the app owner has Spotify Premium; the Trackora front end does not use this endpoint by default.",
         "parameters": [
           {
             "name": "redirect_uri",
@@ -359,7 +359,8 @@
               }
             }
           }
-        }
+        },
+        "description": " Note: since February 2026, Spotify Development Mode apps only work if the app owner has Spotify Premium; the Trackora front end does not use this endpoint by default."
       }
     },
     "/spotify/playlist": {
@@ -713,6 +714,70 @@
                           "count": {
                             "type": "integer"
                           }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/spotify/oembed": {
+      "post": {
+        "tags": [
+          "spotify"
+        ],
+        "summary": "Relay Spotify oEmbed (no API key, no Premium)",
+        "description": "Relays https://open.spotify.com/oembed for track/album/playlist/episode URLs. Returns title and thumbnail (album art). Works without the Spotify Web API.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "url"
+                ],
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "format": "uri",
+                    "example": "https://open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "oEmbed data (errors: invalid_url, oembed_http_<status>)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "success": {
+                      "type": "boolean"
+                    },
+                    "oembed": {
+                      "type": "object",
+                      "properties": {
+                        "title": {
+                          "type": "string"
+                        },
+                        "thumbnail_url": {
+                          "type": "string",
+                          "format": "uri"
+                        },
+                        "thumbnail_width": {
+                          "type": "integer"
+                        },
+                        "thumbnail_height": {
+                          "type": "integer"
                         }
                       }
                     }

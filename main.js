@@ -28,7 +28,17 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.8.2";
+const APP_VERSION = "3.9.0";
+
+/**
+ * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
+ * 2026年2月の変更で、開発モードのアプリは「アプリ所有者が Spotify Premium」でないと API が 403 で拒否される
+ * （認可ユーザーは Premium 不要・最大5人）。所有者が Premium でない間は false にして、API を使わない方法で動かす:
+ *   - ジャケット: Spotify の oEmbed（API キー・Premium 不要）で取得
+ *   - プレイリスト: 履歴の「Spotify リンク一覧」を書き出し、Spotify の画面に貼り付けて追加
+ * Premium の所有者で Client ID を作り直し、Worker の環境変数を差し替えたら true に戻せる。
+ */
+const SPOTIFY_API_ENABLED = false;
 
 /* ========= クラウド同期 設定 ========= */
 /**
@@ -871,6 +881,7 @@ function buildStreamingLinks(title, artist, containerId, m = {}) {
   return `<div class="streaming-links" id="${containerId}">
     <a class="stream-btn stream-yt"       target="_blank" href="https://www.youtube.com/results?search_query=${qMV}" title="YouTube でMVを検索">🎬 MV</a>
     <a class="${spotifyClass}"            target="_blank" href="${spotifyHref}" title="${spotifyTitle}" data-search-url="https://open.spotify.com/search/${q}">🎵 Spotify</a>
+    ${spotifyTrackId ? `<button class="stream-btn stream-copy" data-url="https://open.spotify.com/track/${escapeHtml(spotifyTrackId)}" onclick="copySpotifyLink(this)" title="Spotify の曲リンクをコピー（プレイリストに貼り付け用）">🔗 Spotify リンク</button>` : ''}
     <a class="${deezerClass}"             target="_blank" href="${deezerHref}"  title="${deezerTitle}"  data-search-url="https://www.deezer.com/search/${q}">🎶 Deezer</a>
     <a class="stream-btn stream-apple"    target="_blank" href="https://music.apple.com/search?term=${q}" data-search-url="https://music.apple.com/search?term=${q}" title="Apple Music で検索">🍎 Apple Music</a>
     <button class="stream-btn stream-copy" onclick="copyTrackInfo(this)" title="曲情報をコピー">📋 コピー</button>
@@ -977,7 +988,7 @@ function renderCandidateCard(m, i, conf, artist) {
     ${buildStreamingLinks(m.title, artist, streamId, m)}
     <button class="share-card-btn" onclick="openShareCardModal(this.closest('.candidate-card'))">🖼️ シェアカードを作成</button>
     <button class="compare-add-btn" onclick="addToComparison(currentTrackInfo)">➕ 比較リストに追加</button>
-    ${i === 0 ? `<button class="spotify-playlist-btn" id="spotifyPlaylistBtn" data-title="${escapeHtml(m.title)}" data-artist="${escapeHtml(artist)}" onclick="addToSpotifyPlaylist(this.dataset.title, this.dataset.artist)">🎵 プレイリストに追加</button>` : ''}
+    ${i === 0 && SPOTIFY_API_ENABLED ? `<button class="spotify-playlist-btn" id="spotifyPlaylistBtn" data-title="${escapeHtml(m.title)}" data-artist="${escapeHtml(artist)}" onclick="addToSpotifyPlaylist(this.dataset.title, this.dataset.artist)">🎵 プレイリストに追加</button>` : ''}
     ${i > 0 ? `<button class="cand-activate-btn" onclick="activateCandidateByIndex(${i})">この候補を使う →</button>` : ''}
   </div>`;
 
@@ -1040,7 +1051,7 @@ function activateCandidate(m, artist, conf, cardDiv) {
   // 履歴
   if (db) {
     try {
-      addHistory({ title: m.title, artist, confidence: conf, time: Date.now() });
+      addHistory({ title: m.title, artist, confidence: conf, time: Date.now(), spotifyId: m.external_metadata?.spotify?.track?.id || "" });
       syncToCloud({ title: m.title, artist, album, genre, isrc, confidence: conf, time: Date.now() });
       if (historySearch) loadHistory(historySearch.value);
     } catch (e) { console.error('History error:', e); }
@@ -1055,7 +1066,10 @@ function activateCandidate(m, artist, conf, cardDiv) {
   showSpotifyEmbed(spotifyTrackId);
 
   // Spotify Web API でトラック詳細取得（プレビューURL・メタデータ補完。ジャケットの補完にも使う）
-  const spotifyP = fetchSpotifyTrackInfo(m.title, artist, spotifyTrackId).catch(e => { console.error('Spotify API:', e); return null; });
+  const spotifyP = (SPOTIFY_API_ENABLED
+    ? fetchSpotifyTrackInfo(m.title, artist, spotifyTrackId)
+    : fetchSpotifyOEmbed(spotifyTrackId)
+  ).catch(e => { console.error('Spotify:', e); return null; });
 
   // Apple Music（リンク直接化・プレビュー）。ジャケットは下の resolveAlbumArt がまとめて決める
   const itunesP = fetchItunesArtwork(m.title, artist).catch(e => { console.error('iTunes:', e); return null; });
@@ -2011,7 +2025,8 @@ function loadHistoryItem(id) {
 
     // ストリーミングリンクを生成（Spotify/Deezer track ID は不明なのでフォールバック検索URL）
     const _hl = document.getElementById('history-stream-links');
-    if (_hl) _hl.outerHTML = buildStreamingLinks(item.title, item.artist, 'history-stream-links', {});
+    if (_hl) _hl.outerHTML = buildStreamingLinks(item.title, item.artist, 'history-stream-links',
+      item.spotifyId ? { external_metadata: { spotify: { track: { id: item.spotifyId } } } } : {});
 
     // API 再フェッチ
     fetchMusicBrainz(item.title, item.artist).catch(e => console.error('MusicBrainz:', e));
@@ -2033,7 +2048,7 @@ function loadHistoryItem(id) {
     }).catch(e => console.error('iTunes:', e));
 
     // Spotify embed は track ID 不明のためスキップ（MusicBrainz 後に再試行）
-    showSpotifyEmbed(null);
+    showSpotifyEmbed(item.spotifyId || null);   // 保存済みの曲 ID があれば埋め込みを復元
 
     window.scrollTo({ top: 0, behavior: 'smooth' });
     showToast('履歴から復元しました', 'success');
@@ -2119,12 +2134,45 @@ function executeExport() {
     } else {
       if (fmt === "json") {
         _exportAsJson(items);
+      } else if (fmt === "spotify") {
+        _exportAsSpotifyLinks(items);
       } else {
         _exportAsCsv(items);
       }
       closeExportModal();
     }
   };
+}
+
+/**
+ * Spotify の曲リンク一覧（1 行 1 曲のテキスト）を保存し、クリップボードにもコピーする。
+ * Spotify のデスクトップアプリで、プレイリストにこのリンク一覧を貼り付けると、まとめて曲を追加できる
+ * （Web API を使わないので、Premium は不要）。曲 ID が不明な履歴（クラウドから復元したもの等）は含まれない。
+ * @param {Array} items
+ */
+function _exportAsSpotifyLinks(items) {
+  const seen = new Set(), links = [];
+  let skipped = 0;
+  for (const it of items) {
+    if (!it.spotifyId) { skipped++; continue; }
+    if (seen.has(it.spotifyId)) continue;
+    seen.add(it.spotifyId);
+    links.push(`https://open.spotify.com/track/${it.spotifyId}`);
+  }
+  if (links.length === 0) {
+    showToast("Spotify の曲 ID がある履歴がありません（これから認識した曲から対象になります）", "error");
+    return;
+  }
+  const text = links.join("\n") + "\n";
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url  = URL.createObjectURL(blob);
+  const a    = document.createElement("a");
+  a.href = url;
+  a.download = `spotify-links-${new Date().toISOString().slice(0, 10)}.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+  try { navigator.clipboard?.writeText(text); } catch { /* コピーできなくても保存はできている */ }
+  showToast(`${links.length} 件の Spotify リンクを保存・コピーしました${skipped ? `（曲 ID 不明の ${skipped} 件は除外）` : ""}`, "success");
 }
 
 /**
@@ -3169,6 +3217,48 @@ async function fetchSpotifyTrackInfo(title, artist, trackId = null) {
     debugLog("Spotify: エラー", { message: err.message }, { status: "error", duration_ms: Date.now() - t0 });
     return null;
   }
+}
+
+/**
+ * Spotify の oEmbed から、曲のジャケット（thumbnail_url）を取得する。
+ * Web API ではないので、API キー・Premium は不要。まずブラウザから直接、だめなら Worker 経由で取得する。
+ * Web API の曲情報と同じ形（album.images[0].url）で返し、ジャケットの取得処理をそのまま使えるようにする。
+ * @param {string|null} trackId  ACRCloud が返した Spotify の曲 ID
+ */
+async function fetchSpotifyOEmbed(trackId) {
+  if (!trackId) return null;
+  const cached = _cacheGet("spotify-oembed", trackId, "");
+  if (cached !== null) return cached || null;
+
+  const trackUrl = `https://open.spotify.com/track/${encodeURIComponent(trackId)}`;
+  let json = null;
+  try {
+    const res = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(trackUrl)}`);
+    if (res.ok) json = await res.json();
+  } catch { /* CORS・通信エラー → Worker 経由で再試行 */ }
+  if (!json) {
+    try {
+      const res = await fetch(`${WORKER_URL}spotify/oembed`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: trackUrl })
+      });
+      const w = await res.json();
+      if (w.success) json = w.oembed;
+    } catch { /* Worker が古い・通信エラー */ }
+  }
+  const out = json?.thumbnail_url ? { id: trackId, name: json.title, album: { images: [{ url: json.thumbnail_url }] } } : null;
+  debugLog("Spotify: oEmbed", { track_id: trackId, ok: !!out, title: json?.title ?? null });
+  _cacheSet("spotify-oembed", trackId, "", out || false);
+  return out;
+}
+
+/** Spotify の曲リンクをクリップボードにコピーする（プレイリストに貼り付け用） */
+function copySpotifyLink(btn) {
+  const url = btn?.dataset?.url;
+  if (!url) return;
+  const done = () => { showToast("Spotify のリンクをコピーしました", "success"); const o = btn.textContent; btn.textContent = "✅ コピー済み"; setTimeout(() => { btn.textContent = o; }, 2000); };
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(done).catch(() => showToast("コピーに失敗しました", "error"));
+  else showToast("このブラウザではコピーできません", "error");
 }
 
 function showItunesPreview(itunesData) {
@@ -4755,7 +4845,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // 最終同期日時を復元
     // Spotify ログイン済みならプレイリストセクションを表示
-    if (getSpotifyToken()) {
+    if (SPOTIFY_API_ENABLED && getSpotifyToken()) {
       const plSection = document.getElementById("spotifyPlaylistSection");
       if (plSection) plSection.style.display = "block";
       loadSpotifyPlaylist();

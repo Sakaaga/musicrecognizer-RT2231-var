@@ -1,5 +1,5 @@
 /**
- * Trackora — Cloudflare Worker v3.8.2
+ * Trackora — Cloudflare Worker v3.9.0
  *
  * このファイルは「単一ファイル・ES モジュール・外部依存なし」です。
  * Cloudflare ダッシュボードの Workers → 対象 Worker → コードを編集 に、
@@ -35,6 +35,7 @@
  *   GET  /spotify/auth         → Spotify OAuth 認可 URL を返す（?redirect_uri=）
  *   POST /spotify/callback     → 認可コードをアクセストークンに交換（JSON: { code, redirect_uri }）
  *   POST /spotify/playlist     → 「Trackora」プレイリストのトラック一覧取得
+ *   POST /spotify/oembed       → Spotify oEmbed の中継（JSON: { url }）。API キー・Premium 不要
  *   POST /spotify/playlist/add → 「Trackora」プレイリストに楽曲追加
  *   POST /cloud/sync           → 認識履歴を D1 に保存（JSON: { user_id, title, artist, album?, genre?, isrc?, confidence, recognized_at }）
  *   POST /cloud/history        → 自分の履歴を D1 から取得（JSON: { user_id, limit? }）
@@ -46,7 +47,9 @@
  * OPTIONS プリフライトリクエストも処理する。
  *
  * 変更履歴（このファイル）:
- *   v3.8.2 — MusicBrainz を「検索 → ID で詳細取得（lookup）」の 2 段階に変更。検索 API は inc を無視するため、
+ *   v3.9.0 — POST /spotify/oembed を追加（Spotify の oEmbed を中継。API キー・Premium 不要。ジャケット取得用）。
+ *            Spotify Web API（/spotify・/spotify/playlist*）は、アプリ所有者が Premium でないと 403 になるため、フロントは既定で使わない。
+ *   v3.9.0 — MusicBrainz を「検索 → ID で詳細取得（lookup）」の 2 段階に変更。検索 API は inc を無視するため、
  *            url-rels・work-rels・評価・アノテーションなどが取れていなかった。Cache API で 24 時間キャッシュし、
  *            503/429 は 1 回だけ待って再試行（Workers の送信元 IP は共有で、MusicBrainz の 1 リクエスト/秒の制限に当たりやすい）。
  *            作曲者・作詞者の取得を修正（work-level-rels）。リリース／リリースグループの ID を返す（Cover Art Archive 用）。
@@ -65,7 +68,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.8.2";
+const WORKER_VERSION = "3.9.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -138,6 +141,9 @@ async function handleRequest(request, env) {
     }
     if (url.pathname === "/spotify/playlist") {
       return handleSpotifyPlaylist(request, env);
+    }
+    if (url.pathname === "/spotify/oembed") {
+      return handleSpotifyOEmbed(request);
     }
 
     // ☁️ クラウド同期・ランキング（D1 経由）
@@ -1345,6 +1351,29 @@ async function handleSpotifyPlaylist(request, env) {
     playlist_url:  pl?.external_urls?.spotify || null,
     total:         tr.json?.total ?? pl?.items?.total ?? pl?.tracks?.total ?? tracks.length,
     tracks
+  }), corsJson());
+}
+
+/**
+ * Spotify の oEmbed を中継する（ブラウザから直接呼べない場合のフォールバック）。
+ * POST /spotify/oembed
+ * body: { url }   url は https://open.spotify.com/ の曲・アルバムなどの URL のみ許可
+ * oEmbed は公開エンドポイントで、API キーも Premium も要らない。
+ */
+async function handleSpotifyOEmbed(request) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+  const target = String(body?.url || "");
+  if (!/^https:\/\/open\.spotify\.com\/(track|album|playlist|episode)\/[A-Za-z0-9]+(\?.*)?$/.test(target)) {
+    return jsonError("invalid_url");
+  }
+  const res  = await fetch(`https://open.spotify.com/oembed?url=${encodeURIComponent(target)}`, { headers: { "User-Agent": UA } });
+  if (!res.ok) return new Response(JSON.stringify({ success: false, error: `oembed_http_${res.status}` }), corsJson());
+  const j = await res.json();
+  return new Response(JSON.stringify({
+    success: true,
+    oembed: { title: j.title, thumbnail_url: j.thumbnail_url, thumbnail_width: j.thumbnail_width, thumbnail_height: j.thumbnail_height }
   }), corsJson());
 }
 

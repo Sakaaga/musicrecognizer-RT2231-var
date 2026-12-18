@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.8.2`
+# 🎵 Trackora `v3.9.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -39,7 +39,7 @@ Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Clo
    - [クラウド同期・ランキング](#クラウド同期ランキング)
    - [履歴統計ダッシュボード](#履歴統計ダッシュボード)
    - [曲情報の比較](#曲情報の比較)
-   - [Spotify プレイリスト連携](#spotify-プレイリスト連携)
+   - [Spotify の扱い（API を使わない方式）](#spotify-の扱いapi-を使わない方式)
    - [PWA・オフライン対応](#pwaオフライン対応)
    - [ダークモード](#ダークモード)
    - [キーボードショートカット](#キーボードショートカット)
@@ -430,7 +430,7 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 - **お気に入り**: 履歴の ☆ ボタンで切り替え（IndexedDB の `starred` フラグ）。「お気に入り」ボタンで絞り込み、件数バッジを表示
 - **詳細フィルター**: 日付範囲（開始・終了）と信頼度の下限スライダー。「リセット」で解除。キーワード検索と組み合わせ可能
-- **エクスポート**: 「📥 エクスポート」でモーダルを開き、**CSV**（BOM 付き UTF-8 で Excel 対応。数式として解釈される先頭文字をエスケープ）または **JSON** を選択。「お気に入りのみ」も指定可能。件数を事前に表示
+- **エクスポート**: 「📥 エクスポート」でモーダルを開き、**CSV**（BOM 付き UTF-8 で Excel 対応。数式として解釈される先頭文字をエスケープ）・**JSON**・**Spotify リンク一覧**（プレイリストに貼り付け用のテキスト）を選択。「お気に入りのみ」も指定可能。件数を事前に表示
 
 ### クラウド同期・ランキング
 
@@ -456,11 +456,20 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 候補カードの「➕ 比較リストに追加」で最大 5 曲を登録し、画面左下の 🔀 ボタンから表形式で比較します。曲名・アーティスト・アルバム・ジャンル・リリース日・ISRC・再生時間・Spotify リンクを並べ、値が異なる項目をハイライトします。
 
-### Spotify プレイリスト連携
+### Spotify の扱い（API を使わない方式）
 
-- 「🎵 プレイリストに追加」で、自分の Spotify に「Trackora」プレイリストを作成（なければ）して楽曲を追加
-- 初回は OAuth（ポップアップ → `spotify-callback.html`）で連携。アクセストークンは `localStorage` に保存し、有効期限で失効
-- ログイン済みなら、ページ下部に「Trackora プレイリスト」を表示。曲をクリックすると Spotify 埋め込みプレーヤーで再生
+2026年2月の Spotify の変更で、開発モードのアプリは**アプリ所有者が Spotify Premium でないと Web API が 403 で拒否**されます（認可ユーザーは Premium 不要・最大 5 人）。
+Premium でない所有者でも動くよう、Web API を使わない方法に切り替えています（`main.js` の `SPOTIFY_API_ENABLED = false`）。
+
+| 機能 | 方式（API・Premium 不要） |
+|---|---|
+| 再生 | Spotify の埋め込みプレーヤー（iframe。ACRCloud が返す曲 ID を使用） |
+| ジャケット | Spotify の oEmbed（`open.spotify.com/oembed`。直接取得し、だめなら Worker の `/spotify/oembed` 経由）。他の取得元も併用 |
+| プレイリスト | 履歴を **「Spotify リンク一覧」** として書き出し（エクスポート → 形式で選択。1 行 1 曲のテキストで、クリップボードにもコピー）。Spotify のアプリで、プレイリストに貼り付けるとまとめて追加できる |
+| 1 曲ずつ | 候補カードの「🔗 Spotify リンク」で、曲リンクをコピー |
+
+- 履歴には、Spotify の曲 ID（`spotifyId`）を保存します。**これから認識した曲**が対象です（以前の履歴やクラウドから復元した履歴には ID がなく、リンク一覧から除外されます）
+- 従来の OAuth ログイン・プレイリスト自動追加のコードは残しています。Premium のアカウントで Client ID を作り直し、Worker の環境変数を差し替えたら、`SPOTIFY_API_ENABLED = true` で戻せます
 
 ### PWA・オフライン対応
 
@@ -762,6 +771,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.8.0** | **YouTube / Spotify / ジャケット / Wikipedia の改善**。YouTube: 自動再生をやめ（クリックしたときだけ再生）、「🎤 歌詞付きで探す」モード（検索ワードに「歌詞 lyrics」）を追加、Space キーの再生/一時停止が効かなかった不具合を修正。ユーザー向けエラー通知（`showUserError`）を追加し、YouTube の読み込み・再生・検索の失敗、プレイリスト追加の失敗に原因別の案内と、再試行・直接開くリンク・不具合報告（GitHub Issue 作成）を表示。Spotify: 2026年2月の Web API 変更（`/me/playlists`・`/playlists/{id}/items`・`items[].item`）に Worker を対応、プレイリスト追加が「Failed to fetch」になる原因だった Worker の未処理例外を JSON エラーに（全体 try/catch）、`playlist-read-private` スコープと保存済み `playlist_id` でプレイリストの重複作成を防止（**Worker の更新と Spotify の再ログインが必要**）。ジャケット: Apple Music → Spotify の多段取得と、取得失敗時の案内。Wikipedia: ベータ版と明記し、アーティスト名のみで検索。クッキーポリシーに `spotify_playlist_id` を追記。 |
 | **v3.8.1** | **Vercel のビルド失敗を修正**。`middleware.js` の Markdown テンプレート内に、エスケープされていないバッククォートがあり（v3.7.7 で混入）、`Unexpected "."` で v3.7.7 以降のデプロイがすべて失敗していた。エスケープして修正。再発防止として、JS の構文・JSON の妥当性を push / PR ごとに検査する GitHub Actions（`checks.yml`）を追加。 |
 | **v3.8.2** | **MusicBrainz・ジャケット・Spotify の修正**。MusicBrainz を「検索 → ID で詳細取得」の 2 段階にし（検索 API は `inc` を無視していた）、24 時間キャッシュと 503/429 の再試行、作曲者・作詞者の取得を修正、取得失敗時は理由と再試行・検索・報告のリンクを表示。ジャケットの取得元を追加（ブラウザから iTunes / Deezer を JSONP、MusicBrainz の ID から Cover Art Archive）し、ACRCloud の Deezer URL の誤りを修正。Spotify の 403 を原因別に分類（再ログイン／開発モードの Premium 制限／ユーザー管理未登録）して Spotify の詳細を画面に表示、再ログイン完了時に古い案内を消してプレイリストを自動で再読み込み。クッキーポリシーにジャケット取得元（Apple・Deezer・Cover Art Archive）を追記。**Worker の貼り替えが必要**。 |
+| **v3.9.0** | **Spotify を API・Premium 不要の方式に変更**（開発モードの API は、アプリ所有者が Premium でないと 403 になるため）。ジャケットは Spotify の oEmbed（直接取得／Worker の `/spotify/oembed` 経由）、プレイリストは履歴の「Spotify リンク一覧」の書き出し（エクスポートの新形式）と、候補カードの「Spotify リンク」コピーに置き換え。履歴に Spotify の曲 ID を保存し、履歴から復元したときに埋め込みプレーヤーと直接リンクも復元。OAuth・プレイリスト自動追加のコードは `SPOTIFY_API_ENABLED = false` で無効化して残す。**Worker の貼り替えが必要**。 |
 
 ---
 

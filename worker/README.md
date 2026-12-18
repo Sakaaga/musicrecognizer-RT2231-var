@@ -51,6 +51,13 @@ Spotify Web API の 2026年2月の変更（プレイリスト作成は `POST /me
 
 `worker.js` の全文を貼り替えて Deploy してください（前回と同じ手順）。
 
+## v3.9.0 への更新
+
+- `POST /spotify/oembed` を追加（Spotify の oEmbed を中継。API キー・Premium 不要）。フロントは、ブラウザから直接取得できない場合のフォールバックに使います
+- Spotify Web API のエンドポイント（`/spotify`・`/spotify/playlist*`）は残していますが、2026年2月の変更で**アプリ所有者が Premium でないと 403** になるため、フロントは既定で使いません（`main.js` の `SPOTIFY_API_ENABLED`）
+
+`worker.js` の全文を貼り替えて Deploy してください。
+
 ## 動作確認
 
 ```bash
