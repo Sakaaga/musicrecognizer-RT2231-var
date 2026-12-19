@@ -1,15 +1,15 @@
 /**
- * Trackora — Cloudflare Worker v3.9.0
+ * Trackora — Cloudflare Worker v3.9.1
  *
  * このファイルは「単一ファイル・ES モジュール・外部依存なし」です。
- * Cloudflare ダッシュボードの Workers → 対象 Worker → コードを編集 に、
- * そのまま全文を貼り付けて Deploy できます（詳しくは worker/README.md）。
+ * main ブランチへの push で、Cloudflare（Workers Builds）が自動でデプロイします（worker/wrangler.jsonc・worker/README.md）。
+ * 手動で反映する場合は、ダッシュボードの「コードを編集」に全文を貼り付けて Deploy できます。
  *
  * 役割: ブラウザから直接呼べない外部 API へのリクエストをプロキシし、
  *       API キー・シークレットをブラウザに漏洩させない。
  *       クラウド同期・グローバルランキングは Cloudflare D1（SQLite）に保存する。
  *
- * バインディング: D1 データベース（変数名 `DB`）
+ * バインディング: D1 データベース（変数名 `DB`。本番は `acrcloud-db`。wrangler.jsonc で宣言）
  * デプロイ先: Cloudflare Workers（無料プラン）
  *
  * 環境変数（Cloudflare ダッシュボード → 設定 → 変数とシークレット に設定。シークレットとして暗号化を推奨）:
@@ -21,8 +21,8 @@
  *   SPOTIFY_CLIENT_ID     — Spotify Web API クライアントID
  *   SPOTIFY_CLIENT_SECRET — Spotify Web API クライアントシークレット
  *
- * D1 バインディング（Cloudflare ダッシュボード → 設定 → バインディング に設定）:
- *   DB — D1 データベース `music-history`
+ * D1 バインディング（worker/wrangler.jsonc で宣言。手動デプロイの場合はダッシュボード → 設定 → バインディング）:
+ *   DB — D1 データベース（本番は `acrcloud-db`）
  *        クラウド同期・ランキング機能で使用。テーブルは初回アクセス時に自動作成。
  *
  * ルーティング:
@@ -47,6 +47,7 @@
  * OPTIONS プリフライトリクエストも処理する。
  *
  * 変更履歴（このファイル）:
+ *   v3.9.1 — GitHub への push で Cloudflare に自動デプロイ（Workers Builds）できるよう worker/wrangler.jsonc を追加。コードの変更なし。
  *   v3.9.0 — POST /spotify/oembed を追加（Spotify の oEmbed を中継。API キー・Premium 不要。ジャケット取得用）。
  *            Spotify Web API（/spotify・/spotify/playlist*）は、アプリ所有者が Premium でないと 403 になるため、フロントは既定で使わない。
  *   v3.9.0 — MusicBrainz を「検索 → ID で詳細取得（lookup）」の 2 段階に変更。検索 API は inc を無視するため、
@@ -68,7 +69,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.9.0";
+const WORKER_VERSION = "3.9.1";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。

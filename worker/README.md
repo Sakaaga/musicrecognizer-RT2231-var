@@ -3,60 +3,61 @@
 Trackora の API プロキシです。ACRCloud・MusicBrainz・iTunes・YouTube・Wikipedia・Spotify への
 リクエストを中継し、API キーをブラウザに出さないようにしています。クラウド同期とランキングは Cloudflare D1 に保存します。
 
-- ファイル: [`worker.js`](worker.js)（単一ファイル・ES モジュール・外部依存なし）
-- デプロイ先: Cloudflare Workers（無料プラン）。設定はすべて **Cloudflare ダッシュボード**で行います（`wrangler` 設定ファイルは使いません）
+- ファイル: [`worker.js`](worker.js)（単一ファイル・ES モジュール・外部依存なし）／設定: [`wrangler.jsonc`](wrangler.jsonc)
+- デプロイ先: Cloudflare Workers（無料プラン）
+- **`main` ブランチに push すると、Cloudflare が自動でデプロイします**（Workers Builds。下記の接続が必要）
 
-## 初回デプロイ
+## GitHub 連携の自動デプロイ（Workers Builds）
 
-1. Cloudflare ダッシュボード → **Workers & Pages** → 「アプリケーションを作成」→ **Worker を作成**（名前は任意。現在の本番は `acrcloud`）
-2. 作成後、「コードを編集」を開き、`worker.js` の**全文**を貼り付けて **Deploy**
-3. **設定 → 変数とシークレット** に、次を追加します（**シークレット**として暗号化を推奨）
+Cloudflare ダッシュボードだけで設定できます（GitHub のトークンやシークレットは不要）。
 
-   | 変数名 | 用途 |
+1. Cloudflare ダッシュボード → **Workers & Pages** → 対象の Worker（現在の本番は `acrcloud`）→ **設定** → **ビルド**
+2. **Git リポジトリを接続** → GitHub の `Sakaaga/musicrecognizer-RT2231-var` を選び、ブランチは `main`
+3. 次のように設定して保存します
+
+   | 項目 | 値 |
    |---|---|
-   | `ACR_ACCESS_KEY` | ACRCloud アクセスキー |
-   | `ACR_ACCESS_SECRET` | ACRCloud 署名用シークレット |
-   | `YOUTUBE_API_KEY` | YouTube Data API v3 キー |
-   | `SPOTIFY_CLIENT_ID` | Spotify クライアント ID |
-   | `SPOTIFY_CLIENT_SECRET` | Spotify クライアントシークレット |
+   | ルートディレクトリ | `worker` |
+   | ビルドコマンド | （空欄） |
+   | デプロイコマンド | `npx wrangler deploy`（既定） |
+   | ビルドの監視パス（任意） | `worker/*`（フロントだけの変更で Worker を再デプロイしないため） |
 
-   `ACR_HOST` は現在のコードでは使われません（`identify-ap-southeast-1.acrcloud.com` 固定）。
+4. 保存後、最初のビルドを実行し、ビルドのログで成功を確認します
+5. 初回は、次を確認してください
+   - 設定 → 変数とシークレット: 環境変数・シークレットが残っている
+   - 設定 → バインディング: `DB`（D1: `acrcloud-db`）がある
+   - `https://<your-worker>.workers.dev/cloud/ranking?period=all` が JSON を返す
 
-4. **D1** → 「データベースを作成」で `music-history` を作成し、Worker の **設定 → バインディング** → 「追加」→ D1 データベースで、変数名 `DB` に紐づけます。テーブルは初回アクセス時に自動で作成されます
-5. Worker の URL（`https://<名前>.<サブドメイン>.workers.dev/`）を、フロントの `main.js` 冒頭の `WORKER_URL` に設定します
+### 設定の考え方
 
-## 更新手順
+- [`wrangler.jsonc`](wrangler.jsonc) が Worker の**設定の正**です。Worker 名（`acrcloud`）は、ダッシュボードの Worker 名と一致させます
+- **Secrets**（暗号化）は、デプロイしても消えません。**Variables**（平文）は `keep_vars: true` で消えないようにしています
+- **バインディング**（D1・KV など）は、`wrangler.jsonc` に書いたものが反映されます。足すときは、ダッシュボードではなく `wrangler.jsonc` に追記してください
+- 接続後は、ダッシュボードの「コードを編集」で直接書き換えても、次のデプロイで上書きされます。コードは GitHub で直してください
 
-1. このリポジトリの `worker/worker.js` を更新（`main` に push）
-2. ダッシュボード → 対象 Worker → 「コードを編集」→ 全文を貼り替えて **Deploy**
-3. `worker.js` 先頭の `WORKER_VERSION` を、フロントの `APP_VERSION`（`main.js`）と揃えます
+## 環境変数（Variables / Secrets）
 
-> Cloudflare に反映されるのは、ダッシュボードで Deploy したときだけです。GitHub に push しただけでは、本番の Worker は変わりません。
+ダッシュボード → 設定 → 変数とシークレット で設定します（**シークレット**として暗号化を推奨）。
 
-## v3.8.0 への更新（Spotify の仕様変更に対応）
+| 変数名 | 用途 |
+|---|---|
+| `ACR_ACCESS_KEY` | ACRCloud アクセスキー |
+| `ACR_ACCESS_SECRET` | ACRCloud 署名用シークレット |
+| `YOUTUBE_API_KEY` | YouTube Data API v3 キー |
+| `SPOTIFY_CLIENT_ID` | Spotify クライアント ID（Spotify Web API を使う場合のみ。既定のフロントは使いません） |
+| `SPOTIFY_CLIENT_SECRET` | Spotify クライアントシークレット（同上） |
 
-Spotify Web API の 2026年2月の変更（プレイリスト作成は `POST /me/playlists`、曲の追加・取得は `/playlists/{id}/items`）に対応しました。
-**Worker を貼り替えて Deploy するまで、プレイリスト追加は直りません。**
+`ACR_HOST` は現在のコードでは使われません（`identify-ap-southeast-1.acrcloud.com` 固定）。
 
-1. `worker.js` の全文を貼り替えて Deploy
-2. サイトで Spotify に**もう一度ログイン**します（認可スコープに `playlist-read-private` を追加したため、再ログインが必要です）。
-   Spotify Developer Dashboard 側の設定変更は不要です
-3. YouTube の「歌詞付きで探す」（`mode: "lyrics"`）も、この更新後に有効になります
+## D1（クラウド同期・ランキング）
 
-## v3.8.2 への更新
+- 本番は D1 データベース `acrcloud-db`（変数名 `DB`）です。テーブルは初回アクセス時に自動で作成されます
+- 別のデータベースを使う場合は、`wrangler.jsonc` の `database_name` と `database_id` を書き換えます（ID はダッシュボードの D1 の画面で確認）
 
-- **MusicBrainz** を「検索 → ID で詳細取得」の 2 段階に変更（検索 API は `inc` を無視するため、関係情報・評価などが取れていませんでした）。24 時間キャッシュと、503/429 の再試行付き
-- **Spotify の 403 を原因別に分類**（`needs_reauth` / `spotify_premium_required` / `spotify_user_not_registered` / `spotify_forbidden`）。画面に Spotify の詳細を表示します
-- iTunes 検索に `country=JP` を追加
+## 手動でデプロイする場合（フォールバック）
 
-`worker.js` の全文を貼り替えて Deploy してください（前回と同じ手順）。
-
-## v3.9.0 への更新
-
-- `POST /spotify/oembed` を追加（Spotify の oEmbed を中継。API キー・Premium 不要）。フロントは、ブラウザから直接取得できない場合のフォールバックに使います
-- Spotify Web API のエンドポイント（`/spotify`・`/spotify/playlist*`）は残していますが、2026年2月の変更で**アプリ所有者が Premium でないと 403** になるため、フロントは既定で使いません（`main.js` の `SPOTIFY_API_ENABLED`）
-
-`worker.js` の全文を貼り替えて Deploy してください。
+自動デプロイを使わない場合は、ダッシュボード → 対象 Worker → 「コードを編集」に `worker.js` の全文を貼り付けて **Deploy** します。バインディング（`DB`）と環境変数は、ダッシュボードで設定してください。
+`worker.js` 先頭の `WORKER_VERSION` を、フロントの `APP_VERSION`（`main.js`）と揃えます。
 
 ## 動作確認
 
@@ -66,6 +67,12 @@ curl "https://<your-worker>.workers.dev/cloud/ranking?period=all"
 ```
 
 エラーは HTTP 200 + `{ "success": false, "error": "<code>" }` で返します（例: `d1_not_bound` は D1 のバインディング未設定）。
+
+## 変更履歴（更新時の注意）
+
+- v3.9.0: `POST /spotify/oembed` を追加（Spotify の oEmbed を中継。API キー・Premium 不要）。Spotify Web API のエンドポイントは、アプリ所有者が Premium でないと 403 になるため、フロントは既定で使いません（`main.js` の `SPOTIFY_API_ENABLED`）
+- v3.8.2: MusicBrainz を「検索 → ID で詳細取得」の 2 段階に変更（24 時間キャッシュ・503/429 の再試行）。Spotify の 403 を原因別に分類。iTunes 検索に `country=JP`
+- v3.8.0: Spotify Web API の 2026年2月の変更に対応。全体を try/catch で包み、例外でも CORS 付きの JSON を返す。YouTube の歌詞付き検索（`mode: "lyrics"`）
 
 ## エンドポイント
 

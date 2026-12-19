@@ -1,0 +1,23 @@
+// Cloudflare Workers Builds（GitHub 連携の自動デプロイ）用の設定。
+// main ブランチへの push で、Cloudflare がこのフォルダ（worker/）をビルドして Deploy する。
+// 設定手順は worker/README.md を参照（Cloudflare ダッシュボードで GitHub リポジトリを接続する）。
+//
+// このファイルが Worker の「設定の正」になる。ダッシュボードで足した Variables / Secrets は、
+//   - Secrets（暗号化）は、デプロイしても消えない
+//   - Variables（平文）は、下の keep_vars: true で消えないようにしている
+//   - バインディングは、ここに書いたものが反映される（D1 はこの下で宣言）
+// 新しいバインディング（KV など）を足すときは、ダッシュボードではなくここに追記すること。
+{
+  "name": "acrcloud",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "keep_vars": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "acrcloud-db",
+      "database_id": "c467336e-b607-402e-9516-1917915eb877"
+    }
+  ]
+}

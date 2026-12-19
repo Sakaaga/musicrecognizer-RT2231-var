@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.9.0`
+# 🎵 Trackora `v3.9.1`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -75,8 +75,9 @@ Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Clo
 ├── .well-known/          api-catalog / ai-catalog.json（ARD）/ mcp/server-card.json / agent-skills/index.json
 ├── .github/              Dependabot（GitHub Actions の自動更新）
 ├── worker/               Cloudflare Worker（API プロキシ）
-│   ├── worker.js         ダッシュボードのコードエディタにそのまま貼り付けて Deploy
-│   └── README.md         デプロイ・更新手順
+│   ├── worker.js         Worker 本体（main への push で自動デプロイ。手動なら全文を貼り付けて Deploy）
+│   ├── wrangler.jsonc    Workers Builds 用の設定（Worker 名・D1 バインディング）
+│   └── README.md         自動デプロイの接続手順・設定の考え方
 ├── SECURITY.md           脆弱性の報告方法
 └── .vercelignore         Vercel の配信対象から worker/ と .github/ を除外
 ```
@@ -95,9 +96,10 @@ Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Clo
 
 ### 1. Cloudflare Worker をデプロイ
 
-1. Cloudflare ダッシュボード → **Workers & Pages** → 「アプリケーションを作成」→ Worker を作成
-2. 「コードを編集」を開き、[`worker/worker.js`](worker/worker.js) の全文を貼り付けて **Deploy**
-3. **設定 → 変数とシークレット** に環境変数、**設定 → バインディング** に D1（変数名 `DB`）を追加 → [環境変数](#環境変数) / [D1 セットアップ](#d1-セットアップクラウド同期ランキング機能) 参照
+1. Cloudflare ダッシュボード → **Workers & Pages** → 「アプリケーションを作成」→ Worker を作成（名前は `worker/wrangler.jsonc` の `name` と合わせる）
+2. **設定 → 変数とシークレット** に環境変数を追加 → [環境変数](#環境変数) 参照
+3. **設定 → ビルド** で GitHub リポジトリを接続（ルートディレクトリは `worker`）。以後、`main` への push で自動デプロイされます → 手順は [`worker/README.md`](worker/README.md)
+4. D1 は `worker/wrangler.jsonc` の `d1_databases` で宣言します（[D1 セットアップ](#d1-セットアップクラウド同期ランキング機能) 参照）。手動でデプロイする場合は、`worker/worker.js` の全文をコードエディタに貼り付け、ダッシュボードで D1 をバインドします
 
 詳しい手順と更新方法は [`worker/README.md`](worker/README.md) を参照してください。
 
@@ -668,11 +670,11 @@ DNS → レコード で追加します。
 
 1. **D1 データベース作成**  
    Cloudflare ダッシュボード → Workers & Pages → D1 → 「データベースを作成」  
-   データベース名を `music-history` にして作成します。
+   データベース名は任意です（本番は `acrcloud-db`）。
 
 2. **Worker にバインディングを追加**  
-   Workers → 対象 Worker → **設定** → **バインディング** → 「追加」→ D1 データベース  
-   変数名 `DB`、データベースに `music-history` を選択して保存します。
+   `worker/wrangler.jsonc` の `d1_databases` に、変数名 `DB` と、データベースの名前・ID を書きます（ID は D1 の画面で確認）。
+   手動デプロイの場合は、Workers → 対象 Worker → **設定** → **バインディング** → 「追加」→ D1 データベースで、変数名 `DB` に紐づけます。
 
 3. **テーブルは自動作成**  
    楽曲を1件認識すると、Worker が自動で `music_history` テーブルとインデックスを作成します。手動での SQL 実行は不要です。
@@ -772,6 +774,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.8.1** | **Vercel のビルド失敗を修正**。`middleware.js` の Markdown テンプレート内に、エスケープされていないバッククォートがあり（v3.7.7 で混入）、`Unexpected "."` で v3.7.7 以降のデプロイがすべて失敗していた。エスケープして修正。再発防止として、JS の構文・JSON の妥当性を push / PR ごとに検査する GitHub Actions（`checks.yml`）を追加。 |
 | **v3.8.2** | **MusicBrainz・ジャケット・Spotify の修正**。MusicBrainz を「検索 → ID で詳細取得」の 2 段階にし（検索 API は `inc` を無視していた）、24 時間キャッシュと 503/429 の再試行、作曲者・作詞者の取得を修正、取得失敗時は理由と再試行・検索・報告のリンクを表示。ジャケットの取得元を追加（ブラウザから iTunes / Deezer を JSONP、MusicBrainz の ID から Cover Art Archive）し、ACRCloud の Deezer URL の誤りを修正。Spotify の 403 を原因別に分類（再ログイン／開発モードの Premium 制限／ユーザー管理未登録）して Spotify の詳細を画面に表示、再ログイン完了時に古い案内を消してプレイリストを自動で再読み込み。クッキーポリシーにジャケット取得元（Apple・Deezer・Cover Art Archive）を追記。**Worker の貼り替えが必要**。 |
 | **v3.9.0** | **Spotify を API・Premium 不要の方式に変更**（開発モードの API は、アプリ所有者が Premium でないと 403 になるため）。ジャケットは Spotify の oEmbed（直接取得／Worker の `/spotify/oembed` 経由）、プレイリストは履歴の「Spotify リンク一覧」の書き出し（エクスポートの新形式）と、候補カードの「Spotify リンク」コピーに置き換え。履歴に Spotify の曲 ID を保存し、履歴から復元したときに埋め込みプレーヤーと直接リンクも復元。OAuth・プレイリスト自動追加のコードは `SPOTIFY_API_ENABLED = false` で無効化して残す。**Worker の貼り替えが必要**。 |
+| **v3.9.1** | **GitHub への push で Cloudflare の Worker を自動デプロイ**（Workers Builds）。`worker/wrangler.jsonc`（Worker 名・D1 `acrcloud-db` のバインディング・`keep_vars`）を追加し、`worker/README.md` に接続手順・設定の考え方を記載。Worker のコードの変更はなし。接続はダッシュボードの「設定 → ビルド」で行う。 |
 
 ---
 
