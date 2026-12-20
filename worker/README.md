@@ -1,7 +1,7 @@
 # Trackora Worker（Cloudflare Workers）
 
 Trackora の API プロキシです。ACRCloud・MusicBrainz・iTunes・YouTube・Wikipedia・Spotify への
-リクエストを中継し、API キーをブラウザに出さないようにしています。クラウド同期とランキングは Cloudflare D1 に保存します。
+リクエストを中継し、API キーをブラウザに出さないようにしています。クラウド同期とランキングは Cloudflare D1 に保存します。 
 
 - ファイル: [`worker.js`](worker.js)（単一ファイル・ES モジュール・外部依存なし）／設定: [`wrangler.jsonc`](wrangler.jsonc)
 - デプロイ先: Cloudflare Workers（無料プラン）
