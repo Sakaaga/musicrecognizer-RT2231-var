@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.9.1";
+const APP_VERSION = "3.10.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -3440,7 +3440,7 @@ let _lastYtMbUrl = null;       // 直近の MusicBrainz の YouTube URL（再取
 /** YouTube 検索ページの URL（読み込めないとき、利用者が直接探せるように） */
 function ytSearchUrl() {
   const t = currentTrackInfo?.title || "", a = currentTrackInfo?.artist || "";
-  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${a} ${t}${ytLyricsMode ? " 歌詞 lyrics" : " official music video"}`)}`;
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${a} ${t}${ytLyricsMode ? " 歌詞" : " official music video"}`)}`;
 }
 
 function loadYouTubeAPI() {
@@ -3549,7 +3549,8 @@ function playYTVideo(videoId, videos, currentIndex, autoplay = false, retry = 0)
 
 // 次の埋め込み可能な動画を試す。全候補が使えなければ、利用者に通知して直接開けるようにする
 function tryNextVideo(videos, failedIndex, lastErrorCode) {
-  const nextIndex = failedIndex + 1;
+  let nextIndex = failedIndex + 1;
+  while (nextIndex < videos.length && videos[nextIndex].embeddable === false) nextIndex++;   // 埋め込み不可はスキップ
   if (nextIndex >= videos.length) {
     // 全候補が埋め込み不可
     const playerArea = document.getElementById("ytPlayerArea");
@@ -3581,6 +3582,7 @@ function tryNextVideo(videos, failedIndex, lastErrorCode) {
   if (list) {
     const items = list.querySelectorAll(".yt-video-item");
     items.forEach((el, i) => el.classList.toggle("yt-video-item--active", i === nextIndex));
+    items[nextIndex]?.scrollIntoView({ block: "nearest" });   // 候補が多いので、選ばれた項目が見える位置へ
   }
 
   playYTVideo(videos[nextIndex].videoId, videos, nextIndex, _ytWantAutoplay);
@@ -3590,23 +3592,32 @@ function tryNextVideo(videos, failedIndex, lastErrorCode) {
 function renderYouTubeEmbed(container, videos, autoEmbed) {
   loadYouTubeAPI();
 
+  // 最初に読み込む動画: 埋め込み可能な最初の候補（可否が不明なものは可能として扱う）
+  const firstEmbeddable = videos.findIndex(v => v.embeddable !== false);
+  const startIndex = firstEmbeddable >= 0 ? firstEmbeddable : 0;
+
   let html = `<div id="ytPlayerArea"><div id="ytPlayerOuter"><div id="ytPlayerDiv"></div></div></div>`;
 
-  // 候補リスト
-  html += `<div class="yt-video-list">`;
+  // 候補リスト（スクロールできる。最大 10 件）
+  if (videos.length > 1) {
+    html += `<div class="yt-list-head">候補 ${videos.length} 件<span class="yt-list-hint">↕ スクロールして選べます</span></div>`;
+  }
+  html += `<div class="yt-video-list" id="ytVideoList">`;
   videos.forEach((v, i) => {
+    const blocked = v.embeddable === false;   // 埋め込み不可 → クリックで YouTube を開く
     html += `
-      <div class="yt-video-item ${i === 0 ? 'yt-video-item--active' : ''}"
+      <div class="yt-video-item ${i === startIndex && !blocked ? 'yt-video-item--active' : ''} ${blocked ? 'yt-video-item--external' : ''}"
            data-video-id="${escapeHtml(v.videoId)}"
            data-index="${i}"
+           data-embeddable="${blocked ? '0' : '1'}"
            onclick="embedYouTubeVideo(this.dataset.videoId, ${i}, this)">
         <img class="yt-thumbnail" src="${escapeHtml(v.thumbnail)}" alt="thumbnail" loading="lazy"
              onerror="this.src='https://img.youtube.com/vi/'+this.closest('.yt-video-item').dataset.videoId+'/mqdefault.jpg'">
         <div class="yt-video-info">
           <div class="yt-video-title">${escapeHtml(v.title)}</div>
-          <div class="yt-video-channel">📺 ${escapeHtml(v.channel)}</div>
+          <div class="yt-video-channel">📺 ${escapeHtml(v.channel)}${blocked ? ' <span class="yt-tag-external">埋め込み不可</span>' : ''}</div>
         </div>
-        <span class="yt-play-icon">▶</span>
+        <span class="yt-play-icon">${blocked ? '↗' : '▶'}</span>
       </div>
     `;
   });
@@ -3616,14 +3627,25 @@ function renderYouTubeEmbed(container, videos, autoEmbed) {
 
   // 動画リストをグローバルに保持（tryNextVideoで使う）
   window._ytVideoList = videos;
+  clearUserError("yt-embed");
+
+  // すべて埋め込み不可なら、プレーヤーは出さず、YouTube で開く案内を出す
+  if (firstEmbeddable < 0 && videos.every(v => v.embeddable === false)) {
+    tryNextVideo(videos, videos.length - 1, "all_not_embeddable");
+    return;
+  }
 
   // 最初の動画を読み込む（自動再生はしない。DOM確定を待つため500ms）
-  clearUserError("yt-embed");
-  setTimeout(() => playYTVideo(videos[0].videoId, videos, 0, false), 500);
+  setTimeout(() => playYTVideo(videos[startIndex].videoId, videos, startIndex, false), 500);
 }
 
 // 候補リストからクリックされた動画を埋め込み
 function embedYouTubeVideo(videoId, index, clickedEl) {
+  // 埋め込み不可の動画は、プレーヤーに入れず、YouTube を新しいタブで開く
+  if (clickedEl?.dataset?.embeddable === "0") {
+    window.open(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, "_blank", "noopener,noreferrer");
+    return;
+  }
   // アクティブ状態を更新
   const list = clickedEl.closest(".yt-video-list");
   if (list) {

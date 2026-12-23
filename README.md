@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.9.1`
+# 🎵 Trackora `v3.10.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -391,7 +391,7 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 
 ② 含まれない場合
    → Worker /youtube へ POST
-   → YouTube Data API v3 で最大 3 件検索
+   → YouTube Data API v3 で最大 10 件検索（クォータ 100）＋ videos.list で埋め込み可否を確認（クォータ 1）
      （クエリ: "アーティスト タイトル official music video"）
 ```
 
@@ -402,7 +402,8 @@ Spotify / Deezer は track ID が取得できた場合に直接リンクボタ�
 - サムネイルクリックでプレーヤーを起動（`renderYouTubeEmbed()`）
 
 - **自動再生はしません。** 読み込み時は動画を表示するだけで、候補をクリックしたときだけ再生します（`playYTVideo(..., autoplay)`）
-- **🎤 歌詞付きで探す**: YouTube セクションのチェックボックスをオンにすると、検索ワードに「歌詞 lyrics」を加えて探し直します（Worker の `mode: "lyrics"`。MusicBrainz の公式 MV リンクは使いません）。状態は保存しません
+- **🎤 歌詞付きで探す**: YouTube セクションのチェックボックスをオンにすると、「アーティスト 曲名 歌詞」（日本語）で探し直します（Worker の `mode: "lyrics"`。`relevanceLanguage=ja` / `regionCode=JP` で日本語の結果を優先。MusicBrainz の公式 MV リンクは使いません）。状態は保存しません
+- **候補は最大 10 件**を、スクロールできるリストで表示します。埋め込み不可の動画には「埋め込み不可」のタグを付け、クリックすると YouTube を新しいタブで開きます。最初に読み込むのは、埋め込み可能な最初の候補です
 - **エラー時の案内**: 読み込めない・再生できない場合は、画面上部のバナーに原因と対処（YouTube で開く・検索・歌詞付きで探す・再試行・不具合の報告）を表示します → [ユーザー向けエラー通知](#ユーザー向けエラー通知)
 
 > JASRAC 等に登録されている楽曲は埋め込みが禁止されているケースが多いため、YouTube 埋め込みで視聴しようとすると弾かれることがあります。
@@ -775,6 +776,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.8.2** | **MusicBrainz・ジャケット・Spotify の修正**。MusicBrainz を「検索 → ID で詳細取得」の 2 段階にし（検索 API は `inc` を無視していた）、24 時間キャッシュと 503/429 の再試行、作曲者・作詞者の取得を修正、取得失敗時は理由と再試行・検索・報告のリンクを表示。ジャケットの取得元を追加（ブラウザから iTunes / Deezer を JSONP、MusicBrainz の ID から Cover Art Archive）し、ACRCloud の Deezer URL の誤りを修正。Spotify の 403 を原因別に分類（再ログイン／開発モードの Premium 制限／ユーザー管理未登録）して Spotify の詳細を画面に表示、再ログイン完了時に古い案内を消してプレイリストを自動で再読み込み。クッキーポリシーにジャケット取得元（Apple・Deezer・Cover Art Archive）を追記。**Worker の貼り替えが必要**。 |
 | **v3.9.0** | **Spotify を API・Premium 不要の方式に変更**（開発モードの API は、アプリ所有者が Premium でないと 403 になるため）。ジャケットは Spotify の oEmbed（直接取得／Worker の `/spotify/oembed` 経由）、プレイリストは履歴の「Spotify リンク一覧」の書き出し（エクスポートの新形式）と、候補カードの「Spotify リンク」コピーに置き換え。履歴に Spotify の曲 ID を保存し、履歴から復元したときに埋め込みプレーヤーと直接リンクも復元。OAuth・プレイリスト自動追加のコードは `SPOTIFY_API_ENABLED = false` で無効化して残す。**Worker の貼り替えが必要**。 |
 | **v3.9.1** | **GitHub への push で Cloudflare の Worker を自動デプロイ**（Workers Builds）。`worker/wrangler.jsonc`（Worker 名・D1 `acrcloud-db` のバインディング・`keep_vars`）を追加し、`worker/README.md` に接続手順・設定の考え方を記載。Worker のコードの変更はなし。接続はダッシュボードの「設定 → ビルド」で行う。 |
+| **v3.10.0** | **YouTube の候補を 10 件のスクロールリストに**（Worker: `maxResults=10`、`videos.list` で埋め込み可否 `embeddable` を取得）。埋め込み不可の動画はタグ表示し、クリックで YouTube を開く。自動スキップも埋め込み不可を飛ばす。**歌詞付き検索は日本語の「歌詞」で検索**（英語の lyrics はやめ、`relevanceLanguage=ja` / `regionCode=JP`）。 |
 
 ---
 

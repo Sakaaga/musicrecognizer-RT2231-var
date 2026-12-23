@@ -1,5 +1,5 @@
 /**
- * Trackora — Cloudflare Worker v3.9.1
+ * Trackora — Cloudflare Worker v3.10.0
  *
  * このファイルは「単一ファイル・ES モジュール・外部依存なし」です。
  * main ブランチへの push で、Cloudflare（Workers Builds）が自動でデプロイします（worker/wrangler.jsonc・worker/README.md）。
@@ -47,6 +47,8 @@
  * OPTIONS プリフライトリクエストも処理する。
  *
  * 変更履歴（このファイル）:
+ *   v3.10.0 — YouTube: 候補を 3 件 → 10 件に（検索 API のクォータは件数によらず 100）。歌詞付き検索（mode="lyrics"）は日本語の「歌詞」で検索し、
+ *             relevanceLanguage=ja / regionCode=JP で日本語の結果を優先。videos.list（クォータ 1）で各動画の埋め込み可否（embeddable）を返す。
  *   v3.9.1 — GitHub への push で Cloudflare に自動デプロイ（Workers Builds）できるよう worker/wrangler.jsonc を追加。コードの変更なし。
  *   v3.9.0 — POST /spotify/oembed を追加（Spotify の oEmbed を中継。API キー・Premium 不要。ジャケット取得用）。
  *            Spotify Web API（/spotify・/spotify/playlist*）は、アプリ所有者が Premium でないと 403 になるため、フロントは既定で使わない。
@@ -69,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.9.1";
+const WORKER_VERSION = "3.10.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -674,9 +676,11 @@ async function handleYouTube(request, env) {
   try {
     // mode="lyrics": 歌詞付き（リリックビデオ）を探す。それ以外は公式 MV
     const isLyrics = mode === "lyrics";
-    const q = isLyrics ? `${artist} ${title} 歌詞 lyrics` : `${artist} ${title} official music video`;
+    // 歌詞付き: 日本語の「歌詞」で検索し、日本語・日本の結果を優先する
+    const q = isLyrics ? `${artist} ${title} 歌詞` : `${artist} ${title} official music video`;
+    const langParams = isLyrics ? "relevanceLanguage=ja&regionCode=JP&" : "";
     const searchUrl = `https://www.googleapis.com/youtube/v3/search?` +
-      `part=snippet&type=video&maxResults=3&` +
+      `part=snippet&type=video&maxResults=10&${langParams}` +
       `q=${encodeURIComponent(q)}&` +
       `key=${env.YOUTUBE_API_KEY}`;
 
@@ -732,6 +736,18 @@ async function handleYouTube(request, env) {
       thumbnail: item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url,
       publishedAt: item.snippet?.publishedAt
     })).filter(v => v.videoId);
+
+    // 埋め込み可否（videos.list の status.embeddable。クォータ 1）。失敗しても候補は返す（embeddable は未設定＝不明）
+    try {
+      const vUrl = `https://www.googleapis.com/youtube/v3/videos?part=status&id=${videos.map(v => v.videoId).join(",")}&key=${env.YOUTUBE_API_KEY}`;
+      const vr = await fetch(vUrl);
+      const vj = await vr.json();
+      if (vr.ok) {
+        const known = {};
+        (vj.items || []).forEach(it => { known[it.id] = it.status?.embeddable !== false; });
+        videos.forEach(v => { if (v.videoId in known) v.embeddable = known[v.videoId]; });
+      }
+    } catch { /* 無視 */ }
 
     return new Response(
       JSON.stringify({

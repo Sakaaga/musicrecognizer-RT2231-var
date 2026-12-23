@@ -70,6 +70,7 @@ curl "https://<your-worker>.workers.dev/cloud/ranking?period=all"
 
 ## 変更履歴（更新時の注意）
 
+- v3.10.0: YouTube の候補を 10 件に。歌詞付き検索（`mode: "lyrics"`）は日本語の「歌詞」で検索し、`relevanceLanguage=ja` / `regionCode=JP` で日本語の結果を優先。`videos.list` で埋め込み可否（`embeddable`）を返す
 - v3.9.0: `POST /spotify/oembed` を追加（Spotify の oEmbed を中継。API キー・Premium 不要）。Spotify Web API のエンドポイントは、アプリ所有者が Premium でないと 403 になるため、フロントは既定で使いません（`main.js` の `SPOTIFY_API_ENABLED`）
 - v3.8.2: MusicBrainz を「検索 → ID で詳細取得」の 2 段階に変更（24 時間キャッシュ・503/429 の再試行）。Spotify の 403 を原因別に分類。iTunes 検索に `country=JP`
 - v3.8.0: Spotify Web API の 2026年2月の変更に対応。全体を try/catch で包み、例外でも CORS 付きの JSON を返す。YouTube の歌詞付き検索（`mode: "lyrics"`）

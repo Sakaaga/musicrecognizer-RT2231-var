@@ -3195,3 +3195,19 @@ body.dark .wiki-beta-badge { background: rgba(245,158,11,.18); color: #fcd34d; }
 .mb-message small { display: block; margin-bottom: 8px; font-size: 11px; color: var(--txt-muted); word-break: break-all; }
 .mb-message-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .mb-message-actions a { font-size: 13px; font-weight: 600; }
+
+/* v3.10.0: YouTube 候補（最大 10 件をスクロール表示） */
+.yt-list-head { display: flex; align-items: baseline; justify-content: space-between; margin: 4px 2px 6px; font-size: 13px; font-weight: 700; color: var(--txt-secondary); }
+.yt-list-hint { font-size: 11px; font-weight: 500; color: var(--txt-muted); }
+.yt-video-list {
+  max-height: 340px;            /* 約 5 件ぶん。残りはスクロール */
+  overflow-y: auto;
+  padding-right: 4px;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.yt-video-item--external { opacity: .85; }
+.yt-tag-external {
+  display: inline-block; margin-left: 4px; padding: 0 6px; font-size: 10px; font-weight: 700;
+  border-radius: 99px; background: var(--bg-deep); color: var(--txt-tertiary); border: 1px solid var(--border);
+}

@@ -3,7 +3,7 @@
   "info": {
     "title": "Trackora Music Recognition API",
     "description": "Cloudflare Worker that proxies ACRCloud fingerprinting and enriches results with MusicBrainz, iTunes, YouTube, Wikipedia and Spotify metadata. Errors are returned as HTTP 200 with {\"success\": false, \"error\": \"<code>\"}.",
-    "version": "3.9.1",
+    "version": "3.10.0",
     "contact": {
       "url": "https://github.com/Sakaaga/musicrecognizer-RT2231-var"
     },
@@ -146,7 +146,7 @@
           "metadata"
         ],
         "summary": "Search YouTube for music videos",
-        "description": "Search YouTube Data API v3 for official music videos. Returns up to 3 results with video ID, title, channel and thumbnail.",
+        "description": "Search YouTube Data API v3 (up to 10 results; search quota 100 regardless of count) and check embeddability with videos.list (quota 1). Each video has videoId, title, channel, thumbnail and, when known, `embeddable` (false = cannot be played in an embedded player). mode=lyrics searches '<artist> <title> 歌詞' with relevanceLanguage=ja and regionCode=JP.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1021,6 +1021,10 @@
                 "publishedAt": {
                   "type": "string",
                   "format": "date-time"
+                },
+                "embeddable": {
+                  "type": "boolean",
+                  "description": "false = embedding disabled by the rights holder. Absent when unknown."
                 }
               }
             }
@@ -1190,7 +1194,7 @@
               "lyrics"
             ],
             "default": "default",
-            "description": "default = '<artist> <title> official music video' / lyrics = '<artist> <title> 歌詞 lyrics'"
+            "description": "default = '<artist> <title> official music video' / lyrics = '<artist> <title> 歌詞' (Japanese lyrics; relevanceLanguage=ja, regionCode=JP)"
           }
         }
       }
