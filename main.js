@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.10.2";
+const APP_VERSION = "3.11.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -382,7 +382,7 @@ const TARGET_RATE   = 16000;    // ACRCloud推奨サンプルレート
 const MAX_SEND_BYTES = 900_000; // 送信上限 (~900KB)
 const MIN_BYTES      = 2000;
 
-async function preprocessAudio(file) {
+async function preprocessAudio(file, startSec = 0) {
   // 1. ファイル種別チェック
   // iOS Safari は MIME タイプを空文字で返すことがあるため、
   // type が空の場合は拡張子でフォールバック判定する
@@ -400,7 +400,7 @@ async function preprocessAudio(file) {
   // 小さいファイル（<500KB）かつ音声系ならそのまま送る（iOSのMIMEタイプも考慮）
   const PASSTHROUGH_TYPES = ['audio/wav','audio/mpeg','audio/mp3','audio/mp4','audio/x-m4a','audio/aac','audio/m4a'];
   const PASSTHROUGH_EXTS  = /\.(wav|mp3|m4a|aac)$/i;
-  if (file.size < 500_000 && (PASSTHROUGH_TYPES.includes(file.type) || PASSTHROUGH_EXTS.test(file.name))) {
+  if (!startSec && file.size < 500_000 && (PASSTHROUGH_TYPES.includes(file.type) || PASSTHROUGH_EXTS.test(file.name))) {
     debugLog("前処理: 小ファイル — 前処理スキップ", { size_bytes: file.size, size_kb: (file.size/1024).toFixed(1), reason: "500KB未満のWAV/MP3はそのまま送信" });
     return file;
   }
@@ -428,8 +428,11 @@ async function preprocessAudio(file) {
   });
 
   // 4. トリミング（TRIM_SEC秒超なら先頭だけ使う）
+  // 開始位置（再試行ガイドで指定）。末尾を超える場合は最後の TRIM_SEC 秒を使う
+  const offset = Math.max(0, Math.min(Math.floor(startSec * audioBuffer.sampleRate),
+    audioBuffer.length - Math.floor(TRIM_SEC * audioBuffer.sampleRate)));
   const trimSamples = Math.min(
-    audioBuffer.length,
+    audioBuffer.length - offset,
     Math.floor(TRIM_SEC * audioBuffer.sampleRate)
   );
   const wasTrimmed = audioBuffer.length > trimSamples;
@@ -442,7 +445,7 @@ async function preprocessAudio(file) {
   let mono = new Float32Array(trimSamples);
   for (let ch = 0; ch < audioBuffer.numberOfChannels; ch++) {
     const chData = audioBuffer.getChannelData(ch);
-    for (let i = 0; i < trimSamples; i++) mono[i] += chData[i];
+    for (let i = 0; i < trimSamples; i++) mono[i] += chData[offset + i];
   }
   for (let i = 0; i < mono.length; i++) mono[i] /= audioBuffer.numberOfChannels;
 
@@ -731,12 +734,13 @@ async function drawFingerprint(samples, rate, durationSec) {
 }
 
 /* ========= 音声ファイル送信 ========= */
-async function send(file) {
+async function send(file, startSec = 0) {
   if (!file) {
     alert("ファイルがありません");
     return;
   }
 
+  TF.clear();
   resultArea.textContent = "判定中…";
   mbDetail.textContent = "未取得";
 
@@ -754,7 +758,7 @@ async function send(file) {
   // 前処理パイプライン
   let processedFile;
   try {
-    processedFile = await preprocessAudio(file);
+    processedFile = await preprocessAudio(file, startSec);
   } catch (err) {
     resultArea.innerHTML = `<div class="card" style="background:var(--error-light);color:var(--error);padding:18px;">⚠️ ${escapeHtml(err.message)}</div>`;
     return;
@@ -809,6 +813,8 @@ async function send(file) {
     
     debugLog('ACRCloud: 認識失敗', { acr_status: json?.acr?.status, raw_acr: json?.acr }, { status: 'warn' });
     resultArea.innerHTML = `<div class="card">認識できませんでした</div>`;
+    // 1001 = 該当なし。利用上限などのエラーでは再試行を勧めない
+    if (json?.acr?.status?.code === 1001) TF.onFail(file);
     return;
   }
 
@@ -1095,6 +1101,8 @@ function activateCandidate(m, artist, conf, cardDiv) {
     // MusicBrainz側のiTunesセクション更新（既に描画済みの場合）
     updateMBiTunesSection(itunesData);
   });
+
+  TF.onTrack(m, artist, itunesP, mbP);
 
   // ジャケット: Apple Music → Spotify の順に試し、読み込めたものを使う。どれもだめなら案内を出す
   if (cardDiv) resolveAlbumArt(cardDiv, spotifyP, itunesP, mbP);
@@ -1431,6 +1439,7 @@ function getCloudUserId() {
  * @param {{title:string, artist:string, confidence:number, time:number}} item
  */
 async function syncToCloud(item) {
+  if (!TF.cloudOn()) return;   // クラウド同期は任意
   if (window._consentRevoked) return;  // 同意撤回中は送信しない
   const userId = getCloudUserId();
   showSyncIndicator("sending");
@@ -1489,7 +1498,7 @@ function showSyncIndicator(status) {
  * 新規取得件数が 1 件以上の場合にトーストで通知する。
  */
 async function autoSyncFromCloud() {
-  if (window._consentRevoked) return;  // 同意撤回中は取得しない
+  if (window._consentRevoked || !TF.cloudOn()) return;  // 同意撤回中・同期オフは取得しない
   const uid = getCloudUserId();
   try {
     const res  = await fetch(`${WORKER_URL}cloud/history`, {
@@ -1733,6 +1742,7 @@ async function restoreCloudHistoryFromInput() {
 
     // 自分の ID を入力した ID に切り替え（以降の同期もこの ID で行われる）
     localStorage.setItem(CLOUD_USER_ID_KEY, importId);
+    TF.setCloud(true);   // 復元は同期を使う操作なのでオンにする
     const idEl = document.getElementById("cloudSyncModalId");
     if (idEl) idEl.textContent = importId;
     if (input) input.value = "";
@@ -2029,8 +2039,10 @@ function loadHistoryItem(id) {
       item.spotifyId ? { external_metadata: { spotify: { track: { id: item.spotifyId } } } } : {});
 
     // API 再フェッチ
-    fetchMusicBrainz(item.title, item.artist).catch(e => console.error('MusicBrainz:', e));
-    fetchItunesArtwork(item.title, item.artist).then(itunesData => {
+    const itunesP = fetchItunesArtwork(item.title, item.artist).catch(e => { console.error('iTunes:', e); return null; });
+    TF.onTrack({ title: item.title }, item.artist, itunesP,
+      fetchMusicBrainz(item.title, item.artist).catch(e => console.error('MusicBrainz:', e)));
+    itunesP.then(itunesData => {
       if (!itunesData) return;
       currentTrackInfo.albumArt   = itunesData.url600 || '';
       currentTrackInfo.itunesData = itunesData;

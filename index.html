@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "3.10.2"
+      "softwareVersion": "3.11.0"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v3.10.2</span>
+        <span class="version-badge">v3.11.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -232,6 +232,7 @@
       <section>
         <h3>📊 認識結果</h3>
         <div id="result">未判定</div>
+        <div id="tfPanel"></div>
       </section>
 
 
@@ -271,6 +272,8 @@
           <!-- クラウド同期インジケーター（同期中/済/失敗を表示） -->
           <span id="cloudSyncIndicator" class="sync-indicator" style="display:none;"></span>
         </h3>
+        <p class="tf-note">履歴はこの端末に保存します。判定する音声は認識のためサーバー（ACRCloud）へ送ります。</p>
+        <label class="tf-note"><input type="checkbox" id="tfSync" /> クラウド同期を使う（任意。オンにすると認識した曲を保存し、ランキングに反映）</label>
         <div class="history-controls">
           <input type="text" id="historySearch" placeholder="曲名・アーティストで検索..." />
           <button id="starFilterBtn" class="secondary small">☆ お気に入り <span id="starBadge" class="star-badge" style="display:none;"></span></button>
@@ -531,6 +534,7 @@
       </div>
     </div>
 
+    <script src="./features.js" defer></script>
     <script src="./main.js" defer></script>
     <!-- Service Worker 登録（オフライン対応） -->
     <script>

@@ -56,7 +56,7 @@
 
       <!-- ===================== 日本語 ===================== -->
       <section class="policy-article" lang="ja" data-lang-section="ja">
-        <p class="policy-meta">制定日: 2026年12月6日　／　最終更新: 2026年12月17日　／　対象: Trackora v3.10.2 時点</p>
+        <p class="policy-meta">制定日: 2026年12月6日　／　最終更新: 2026年12月24日　／　対象: Trackora v3.11.0 時点</p>
 
         <h2>1. このポリシーについて</h2>
         <p>Trackora（https://trackora.sakaaga.cc/、以下「本サービス」）は、運営者 Sakaaga（以下「運営者」）が提供する楽曲識別アプリです。本ポリシーは、本サービスが利用するクッキー、およびブラウザに情報を保存する類似の技術（Local Storage、IndexedDB、Cache Storage。以下まとめて「クッキー等」）について説明します。</p>
@@ -92,6 +92,7 @@
             <tbody>
               <tr><td><code>music-history</code></td><td>IndexedDB</td><td>本サービス</td><td>認識履歴とお気に入りの印を、お使いのブラウザ内に保存します</td><td>利用者が削除するまで</td></tr>
               <tr><td><code>cloud_user_id</code></td><td>Local Storage</td><td>本サービス</td><td>クラウド同期用の匿名ID（ログイン不要のランダムな文字列）を保存します</td><td>利用者が削除するまで</td></tr>
+              <tr><td><code>cloud_sync_enabled</code></td><td>Local Storage</td><td>本サービス</td><td>クラウド同期のオン・オフを保存します</td><td>利用者が削除するまで</td></tr>
               <tr><td><code>cloud_last_sync</code></td><td>Local Storage</td><td>本サービス</td><td>最後にクラウド同期した日時を保存します</td><td>利用者が削除するまで</td></tr>
               <tr><td><code>theme</code></td><td>Local Storage</td><td>本サービス</td><td>ライト／ダークの表示設定を保存します（利用者が切り替えたとき）</td><td>利用者が削除するまで</td></tr>
               <tr><td><code>spotify_access_token</code><br><code>spotify_token_expires_at</code><br><code>spotify_auth_state</code></td><td>Local Storage</td><td>本サービス</td><td>Spotify プレイリスト連携を使った場合のみ、認証情報を一時的に保存します</td><td>トークンの有効期限まで（約1時間）</td></tr>
@@ -157,7 +158,7 @@
 
       <!-- ===================== English ===================== -->
       <section class="policy-article" lang="en" data-lang-section="en">
-        <p class="policy-meta">Effective: December 6, 2026 &nbsp;/&nbsp; Last updated: December 17, 2026 &nbsp;/&nbsp; Applies to: Trackora v3.10.2</p>
+        <p class="policy-meta">Effective: December 6, 2026 &nbsp;/&nbsp; Last updated: December 24, 2026 &nbsp;/&nbsp; Applies to: Trackora v3.11.0</p>
 
         <h2>1. About this policy</h2>
         <p>Trackora (https://trackora.sakaaga.cc/, the "Service") is a music recognition app provided by Sakaaga (the "Operator"). This policy explains the cookies, and similar technologies that store information in your browser (Local Storage, IndexedDB and Cache Storage; together, "cookies and similar technologies"), that the Service uses.</p>
@@ -193,6 +194,7 @@
             <tbody>
               <tr><td><code>music-history</code></td><td>IndexedDB</td><td>The Service</td><td>Stores your recognition history and favorites inside your browser</td><td>Until you delete it</td></tr>
               <tr><td><code>cloud_user_id</code></td><td>Local Storage</td><td>The Service</td><td>Stores an anonymous ID (a random string, no login needed) used for cloud sync</td><td>Until you delete it</td></tr>
+              <tr><td><code>cloud_sync_enabled</code></td><td>Local Storage</td><td>The Service</td><td>Stores whether cloud sync is turned on</td><td>Until you delete it</td></tr>
               <tr><td><code>cloud_last_sync</code></td><td>Local Storage</td><td>The Service</td><td>Stores the time of the last cloud sync</td><td>Until you delete it</td></tr>
               <tr><td><code>theme</code></td><td>Local Storage</td><td>The Service</td><td>Stores your light/dark display setting (when you switch it)</td><td>Until you delete it</td></tr>
               <tr><td><code>spotify_access_token</code><br><code>spotify_token_expires_at</code><br><code>spotify_auth_state</code></td><td>Local Storage</td><td>The Service</td><td>Temporarily stores authentication data, only if you use the Spotify playlist feature</td><td>Until the token expires (about 1 hour)</td></tr>
