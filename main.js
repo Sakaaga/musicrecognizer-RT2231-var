@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.13.0";
+const APP_VERSION = "3.14.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。

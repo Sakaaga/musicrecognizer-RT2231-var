@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "3.13.0"
+      "softwareVersion": "3.14.0"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v3.13.0</span>
+        <span class="version-badge">v3.14.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -218,6 +218,8 @@
             <option value="10">10秒</option>
           </select>
         </div>
+        <button id="tabBtn" class="secondary">🖥 タブの音を判定</button>
+        <p class="tf-note">タブの音は、共有画面でタブを選び「タブの音声も共有」をオンにします（PC の Chrome / Edge 向け）。</p>
         <button id="recBtn">録音開始</button>
         <button id="stopBtn" class="secondary" disabled>停止</button>
         <div id="counter"></div>
@@ -227,6 +229,28 @@
         </div>
         <audio id="recordPreview" controls style="display:none; margin-top:10px; width:100%;"></audio>
         <button id="sendRecordBtn" class="secondary" style="display:none; margin-top:10px;">この録音を判定</button>
+      </section>
+
+      <section>
+        <h3>📜 セットリスト作成</h3>
+        <p class="tf-note">長い音声・動画（500MB・3時間まで）から、時刻付きの曲一覧を作ります。10秒ずつ切り出して送ります。</p>
+        <input type="file" id="slFile" accept="audio/*,video/*" />
+        <div class="input-group">
+          <label for="slStep">調べる間隔:</label>
+          <select id="slStep">
+            <option value="60">1分（細かい）</option>
+            <option value="120" selected>2分</option>
+            <option value="180">3分（回数を節約）</option>
+          </select>
+        </div>
+        <button id="slStart">作成開始</button>
+        <button id="slStop" class="secondary" disabled>停止</button>
+        <div id="slStatus" class="tf-note" role="status"></div>
+        <div id="slOutput" style="display:none;">
+          <textarea id="slResult" class="tf-credit" rows="10" aria-label="セットリスト（編集できます）"></textarea>
+          <button id="slCopy" class="secondary small">📋 概要欄用にコピー</button>
+          <button id="slCsv" class="secondary small">📥 CSV を保存</button>
+        </div>
       </section>
 
       <section>
@@ -550,6 +574,7 @@
 
     <script src="./features.js" defer></script>
     <script src="./main.js" defer></script>
+    <script src="./setlist.js" defer></script>
     <!-- Service Worker 登録（オフライン対応） -->
     <script>
       if ('serviceWorker' in navigator) {
