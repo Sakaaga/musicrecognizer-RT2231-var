@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.10.0";
+const WORKER_VERSION = "3.11.1";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -257,7 +257,7 @@ async function handleRequest(request, env) {
     const acrCallAt = Date.now();
     let acrResponse;
     try {
-      acrResponse = await fetch(acrUrl, { method: "POST", body: acrForm });
+      acrResponse = await fetch(acrUrl, { method: "POST", body: acrForm, headers: { "User-Agent": UA } });
     } catch(e) {
       return jsonError("acr_network_error");
     }
@@ -728,7 +728,7 @@ async function handleYouTube(request, env) {
       `q=${encodeURIComponent(q)}&` +
       `key=${env.YOUTUBE_API_KEY}`;
 
-    const res = await fetch(searchUrl);
+    const res = await fetch(searchUrl, { headers: { "User-Agent": UA } });
     const json = await res.json();
     const ytDuration = Date.now() - ytCallAt;
 
@@ -784,7 +784,7 @@ async function handleYouTube(request, env) {
     // 埋め込み可否（videos.list の status.embeddable。クォータ 1）。失敗しても候補は返す（embeddable は未設定＝不明）
     try {
       const vUrl = `https://www.googleapis.com/youtube/v3/videos?part=status&id=${videos.map(v => v.videoId).join(",")}&key=${env.YOUTUBE_API_KEY}`;
-      const vr = await fetch(vUrl);
+      const vr = await fetch(vUrl, { headers: { "User-Agent": UA } });
       const vj = await vr.json();
       if (vr.ok) {
         const known = {};
@@ -1098,7 +1098,7 @@ async function getSpotifyClientToken(env) {
   const creds = btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`);
   const res   = await fetch("https://accounts.spotify.com/api/token", {
     method: "POST",
-    headers: { "Authorization": `Basic ${creds}`, "Content-Type": "application/x-www-form-urlencoded" },
+    headers: { "Authorization": `Basic ${creds}`, "Content-Type": "application/x-www-form-urlencoded", "User-Agent": UA },
     body:   "grant_type=client_credentials",
   });
   const json = await res.json();
@@ -1233,7 +1233,7 @@ async function handleSpotifyCallback(request, env) {
     method: "POST",
     headers: {
       "Authorization": `Basic ${credentials}`,
-      "Content-Type":  "application/x-www-form-urlencoded",
+      "Content-Type":  "application/x-www-form-urlencoded", "User-Agent": UA,
     },
     body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri }),
   });
@@ -1250,7 +1250,8 @@ async function handleSpotifyCallback(request, env) {
  * @returns {{ ok:boolean, status:number, json:any, message:string }}
  */
 async function spotifyCall(url, init) {
-  const res  = await fetch(url, init);
+  // Spotify への呼び出しにも共通の UA を付ける
+  const res  = await fetch(url, { ...init, headers: { ...init?.headers, "User-Agent": UA } });
   const text = await res.text();
   let json = null;
   try { json = text ? JSON.parse(text) : null; } catch { /* 非 JSON */ }
