@@ -54,7 +54,7 @@ Vercel (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 | POST | \`/\` | Music recognition (ACRCloud) |
 | POST | \`/musicbrainz\` | Recording metadata |
 | POST | \`/itunes\` | Artwork + preview URL |
-| POST | \`/youtube\` | MV search (top 3) |
+| POST | \`/youtube\` | MV / lyrics search (top 10) |
 | POST | \`/wikipedia\` | Artist summary |
 | POST | \`/spotify\` | Track details |
 | GET  | \`/spotify/auth\` | OAuth authorization URL |

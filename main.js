@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.10.0";
+const APP_VERSION = "3.10.1";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -3311,7 +3311,7 @@ async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
   if (!section || !content) return;
 
   _lastYtMbUrl = mbYoutubeUrl || null;
-  const lyrics = ytLyricsMode;                       // 歌詞付きモード: MusicBrainz の公式MVリンクは使わず、「歌詞 lyrics」で検索する
+  const lyrics = ytLyricsMode;                       // 歌詞付きモード: MusicBrainz の公式MVリンクは使わず、日本語の「歌詞」で検索する
   const ytCacheKey = (lyrics ? "" : (mbYoutubeUrl || "")) + (lyrics ? "::lyrics" : "");
   clearUserError("yt-search");
   clearUserError("yt-embed");
@@ -3434,7 +3434,7 @@ function initYouTubeModeToggle() {
 // YouTube IFrame Player API をロード（1回だけ）
 let ytApiLoaded = false;
 let _ytApiFailed = false;
-let ytLyricsMode = false;      // 「歌詞付きで探す」モード（検索ワードに「歌詞 lyrics」を追加。保存はしない）
+let ytLyricsMode = false;      // 「歌詞付きで探す」モード（検索ワードに日本語の「歌詞」を追加。保存はしない）
 let _lastYtMbUrl = null;       // 直近の MusicBrainz の YouTube URL（再取得用）
 
 /** YouTube 検索ページの URL（読み込めないとき、利用者が直接探せるように） */

@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.10.0`
+# 🎵 Trackora `v3.10.1`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -550,6 +550,14 @@ Premium でない所有者でも動くよう、Web API を使わない方法に�
 
 ---
 
+## 歌詞付き検索と YouTube 候補リスト
+
+- 「🎤 歌詞付きで探す」をオンにすると、`アーティスト名 曲名 歌詞` で検索します（`relevanceLanguage=ja` / `regionCode=JP` で日本語の結果を優先）。歌詞の本文は取得・表示しません。
+- 候補は最大 10 件で、リスト内をスクロールして選べます。埋め込みできない動画はタグが付き、クリックすると YouTube で開きます。
+- この2つは Worker 側の処理を含むため、`worker/worker.js` を更新したら Cloudflare ダッシュボードで再デプロイしてください。
+
+---
+
 ## Worker エンドポイント仕様
 
 | パス | メソッド | リクエスト | 用途 |
@@ -777,6 +785,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.9.0** | **Spotify を API・Premium 不要の方式に変更**（開発モードの API は、アプリ所有者が Premium でないと 403 になるため）。ジャケットは Spotify の oEmbed（直接取得／Worker の `/spotify/oembed` 経由）、プレイリストは履歴の「Spotify リンク一覧」の書き出し（エクスポートの新形式）と、候補カードの「Spotify リンク」コピーに置き換え。履歴に Spotify の曲 ID を保存し、履歴から復元したときに埋め込みプレーヤーと直接リンクも復元。OAuth・プレイリスト自動追加のコードは `SPOTIFY_API_ENABLED = false` で無効化して残す。**Worker の貼り替えが必要**。 |
 | **v3.9.1** | **GitHub への push で Cloudflare の Worker を自動デプロイ**（Workers Builds）。`worker/wrangler.jsonc`（Worker 名・D1 `acrcloud-db` のバインディング・`keep_vars`）を追加し、`worker/README.md` に接続手順・設定の考え方を記載。Worker のコードの変更はなし。接続はダッシュボードの「設定 → ビルド」で行う。 |
 | **v3.10.0** | **YouTube の候補を 10 件のスクロールリストに**（Worker: `maxResults=10`、`videos.list` で埋め込み可否 `embeddable` を取得）。埋め込み不可の動画はタグ表示し、クリックで YouTube を開く。自動スキップも埋め込み不可を飛ばす。**歌詞付き検索は日本語の「歌詞」で検索**（英語の lyrics はやめ、`relevanceLanguage=ja` / `regionCode=JP`）。 |
+| **v3.10.1** | 説明の修正：「歌詞付きで探す」の画面の文言・コードコメントを実際の検索語（日本語の「歌詞」）に統一、API 説明の YouTube 候補数を 10 件に修正、歌詞付き検索と候補リストの解説を追加。 |
 
 ---
 
