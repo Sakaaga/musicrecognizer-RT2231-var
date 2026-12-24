@@ -124,12 +124,12 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "3.14.0"
+      "softwareVersion": "4.0.0"
     }
     </script>
   </head>
 
-  <body>
+  <body data-tab="recognize">
     <!-- Google Tag Manager (noscript) -->
     <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-N3LSJNGV"
     height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v3.14.0</span>
+        <span class="version-badge">v4.0.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -151,7 +151,14 @@
       <!-- ユーザー向けエラー通知（showUserError が描画。次の行動へのリンク付き） -->
       <div id="userErrorArea" class="user-error-area" aria-live="polite"></div>
 
-      <section>
+      <nav class="app-tabs" aria-label="画面の切り替え">
+        <button type="button" class="app-tab" data-go="recognize">🎵 認識</button>
+        <button type="button" class="app-tab" data-go="library">🗂 ライブラリ</button>
+        <button type="button" class="app-tab" data-go="setlist">📜 セットリスト</button>
+        <button type="button" class="app-tab" data-go="settings">⚙️ 設定</button>
+      </nav>
+
+      <section data-tab="recognize">
         <h3>📁 ファイル判定</h3>
         <!-- ドロップゾーン＋ファイル選択を統合 -->
         <label id="dropZone" for="fileInput">
@@ -201,7 +208,7 @@
         </div>
       </section>
 
-      <section>
+      <section data-tab="recognize">
         <h3>🎙 録音</h3>
         <div class="input-group">
           <label for="micSelect">マイク:</label>
@@ -231,7 +238,7 @@
         <button id="sendRecordBtn" class="secondary" style="display:none; margin-top:10px;">この録音を判定</button>
       </section>
 
-      <section>
+      <section data-tab="setlist">
         <h3>📜 セットリスト作成</h3>
         <p class="tf-note">長い音声・動画（500MB・3時間まで）から、時刻付きの曲一覧を作ります。10秒ずつ切り出して送ります。</p>
         <input type="file" id="slFile" accept="audio/*,video/*" />
@@ -253,19 +260,19 @@
         </div>
       </section>
 
-      <section>
+      <section data-tab="recognize">
         <h3>📊 認識結果</h3>
         <div id="result">未判定</div>
         <div id="tfPanel"></div>
       </section>
 
 
-      <section>
+      <section data-tab="recognize">
         <h3>📘 MusicBrainz 詳細</h3>
         <div id="mbDetail">未取得</div>
       </section>
 
-      <section id="youtubeSection" style="display:none;">
+      <section data-tab="recognize" id="youtubeSection" style="display:none;">
         <h3>🎬 YouTube</h3>
         <!-- 検索の種類。1つだけ選べる。すべて外すと公式MV（自動再生はしません） -->
         <div class="yt-mode-bar">
@@ -289,35 +296,24 @@
         <div id="youtubeContent"></div>
       </section>
 
-      <section id="previewSection" style="display:none;">
+      <section data-tab="recognize" id="previewSection" style="display:none;">
         <h3>🎧 プレビュー</h3>
         <div id="itunesPreviewContent"></div>
         <div id="spotifyContent"></div>
       </section>
 
-      <section id="spotifyPlaylistSection" style="display:none;">
-        <h3>🎵 Trackora プレイリスト</h3>
-        <div id="spotifyPlaylistContent">
-          <div class="spotify-playlist-login">
-            <p>Spotify にログインしてプレイリストを表示</p>
-            <button onclick="loadSpotifyPlaylist()" class="spotify-playlist-btn">🎵 Spotify でログイン</button>
-          </div>
-        </div>
-      </section>
+      
 
-      <section>
+      <section data-tab="library">
         <h3>🗂 履歴
           <!-- クラウド同期インジケーター（同期中/済/失敗を表示） -->
           <span id="cloudSyncIndicator" class="sync-indicator" style="display:none;"></span>
         </h3>
-        <p class="tf-note">履歴はこの端末に保存します。判定する音声は認識のためサーバー（ACRCloud）へ送ります。</p>
-        <label class="tf-note"><input type="checkbox" id="tfSync" /> クラウド同期を使う（任意。オンにすると認識した曲を保存し、ランキングに反映）</label>
         <div class="history-controls">
           <input type="text" id="historySearch" placeholder="曲名・アーティストで検索..." />
           <button id="starFilterBtn" class="secondary small">☆ お気に入り <span id="starBadge" class="star-badge" style="display:none;"></span></button>
           <button id="clearHistory" class="secondary small">履歴をクリア</button>
           <button id="exportHistory" class="secondary small">📥 エクスポート</button>
-          <button id="cloudSyncBtn" class="secondary small cloud-restore-btn" onclick="openCloudSyncModal()">☁️ クラウド同期</button>
         </div>
         <!-- 詳細フィルター -->
         <details id="advancedFilterDetails" class="advanced-filter-details">
@@ -358,20 +354,18 @@
         </div>
         <div id="history"></div>
       </section>
+      
 
-      <!-- 🏆 みんなの認識ランキング（Cloudflare D1 のクラウドデータ） -->
-      <section id="rankingSection">
-        <h3>🏆 みんなの認識ランキング</h3>
-        <!-- 累計 / 月間 タブ -->
-        <div class="ranking-tabs" role="tablist">
-          <button class="ranking-tab ranking-tab--active" data-period="all"   onclick="loadRanking('all')"   role="tab">📊 累計</button>
-          <button class="ranking-tab"                     data-period="month" onclick="loadRanking('month')" role="tab">📅 今月</button>
-        </div>
-        <!-- ランキングリスト（loadRanking() が描画） -->
-        <div id="rankingList" class="ranking-list"></div>
+      <section data-tab="settings">
+        <h3>⚙️ 設定</h3>
+        <p class="tf-note">履歴はこの端末に保存します。判定する音声は認識のためサーバー（ACRCloud）へ送ります。</p>
+        <label class="tf-note"><input type="checkbox" id="tfSync" /> クラウド同期を使う（任意。オンにすると認識した曲を保存し、別の端末でも復元できます）</label>
+          <button id="cloudSyncBtn" class="secondary small cloud-restore-btn" onclick="openCloudSyncModal()">☁️ クラウド同期</button>
+        <button class="theme-toggle" onclick="toggleTheme()" title="テーマ切り替え (D)">🌙</button>
+        <button class="shortcut-fab" onclick="openShortcutPanel()" title="キーボードショートカット (?)">⌨️</button>
       </section>
 
-      <section id="debugSection">
+      <section data-tab="settings" id="debugSection">
         <h3>
           🐛 デバッグログ
           <label class="debug-toggle-label">
@@ -551,30 +545,12 @@
     </div>
 
     <!-- テーマ切り替えボタン -->
-    <div class="fab-group">
-      <button class="theme-toggle" onclick="toggleTheme()" title="テーマ切り替え (D)">🌙</button>
-      <button class="shortcut-fab" onclick="openShortcutPanel()" title="キーボードショートカット (?)">⌨️</button>
-      <button class="compare-fab" onclick="openComparisonModal()" title="曲情報比較" id="compareFab" style="display:none;">🔀 <span id="compareFabCount">0</span></button>
-    </div>
-
-    <!-- 曲情報比較モーダル -->
-    <div id="comparisonModal" class="share-modal" role="dialog" aria-modal="true" aria-label="曲情報比較">
-      <div class="share-modal-inner comparison-modal-inner">
-        <div class="share-modal-header">
-          <span>🎵 曲情報比較 <span id="comparisonCount" class="comparison-count">0</span>/5</span>
-          <button class="shortcut-close-btn" onclick="closeComparisonModal()" aria-label="閉じる">✕</button>
-        </div>
-        <div id="comparisonTableWrap" class="comparison-table-wrap"></div>
-        <div class="share-modal-actions">
-          <button class="btn-secondary" onclick="clearComparison()">🗑 リストをクリア</button>
-          <button class="btn-secondary" onclick="closeComparisonModal()">閉じる</button>
-        </div>
-      </div>
-    </div>
+    
 
     <script src="./features.js" defer></script>
     <script src="./main.js" defer></script>
     <script src="./setlist.js" defer></script>
+    <script src="./tabs.js" defer></script>
     <!-- Service Worker 登録（オフライン対応） -->
     <script>
       if ('serviceWorker' in navigator) {

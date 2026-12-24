@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.14.0`
+# 🎵 Trackora `v4.0.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -582,6 +582,12 @@ Premium でない所有者でも動くよう、Web API を使わない方法に�
 
 ---
 
+## v4 の画面構成
+
+4つのタブで切り替えます。詳しくは [docs/spec-v4.0.0.md](docs/spec-v4.0.0.md) を参照してください。これより前の節にある「曲情報の比較」「ランキング」「Spotify プレイリスト」の説明は、v4.0.0 で削除した機能です。
+
+---
+
 ## Worker エンドポイント仕様
 
 | パス | メソッド | リクエスト | 用途 |
@@ -592,13 +598,8 @@ Premium でない所有者でも動くよう、Web API を使わない方法に�
 | `/youtube` | POST | JSON `{ title, artist }` | YouTube Data API v3 検索 |
 | `/wikipedia` | POST | JSON `{ artist, wikidata_id? }` | Wikidata + Wikipedia サマリー取得 |
 | `/spotify` | POST | JSON `{ title, artist, track_id? }` | Spotify Web API トラック情報取得（Client Credentials フロー） |
-| `/spotify/auth` | GET | クエリ `redirect_uri` | Spotify OAuth 認可 URL を返す |
-| `/spotify/callback` | POST | JSON `{ code, redirect_uri }` | 認可コードをアクセストークンに交換 |
-| `/spotify/playlist` | POST | JSON `{ access_token }` | プレイリスト「Trackora」の曲一覧を取得 |
-| `/spotify/playlist/add` | POST | JSON `{ access_token, title, artist, track_uri? }` | プレイリスト「Trackora」に楽曲を追加 |
 | `/cloud/sync` | POST | JSON `{ user_id, title, artist, album?, genre?, isrc?, confidence, recognized_at }` | D1 に認識履歴を保存 |
 | `/cloud/history` | POST | JSON `{ user_id, limit? }` | 自分の履歴を D1 から取得 |
-| `/cloud/ranking` | GET | クエリ `?period=all\|month` | 全ユーザーの認識回数ランキング |
 | `/cloud/ranking/user` | POST | JSON `{ user_id }` | 自分の認識回数 TOP10 |
 
 `/spotify` は `track_id` が指定されている場合は直接トラック取得、ない場合はキーワード検索にフォールバックします。
@@ -817,6 +818,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.12.0** | カラオケ・歌ってみた・弾いてみた を埋め込み YouTube で表示。クレジットは閉じた状態で表示。ジャケットの「開く」「保存」で「開けないURL」になる不具合を修正（配信元ドメインの追加）。バージョン一覧と `POST /versions` を削除。 |
 | **v3.13.0** | カラオケ・歌ってみた・弾いてみた を、YouTube 欄の「歌詞付きで探す」と同じチェックリストの並びに変更。MusicBrainz に情報がない曲でも YouTube 欄を表示。 |
 | **v3.14.0** | タブの音を約10秒録音して判定する機能と、長い音声・動画からのセットリスト作成（テキスト / CSV）を追加。新ファイル `setlist.js`。 |
+| **v4.0.0** | 画面を「認識・ライブラリ・セットリスト・設定」の4タブに再構成。曲情報の比較、みんなの認識ランキング、Spotify プレイリスト連携を削除（Worker の関連エンドポイントも削除）。 |
 
 ---
 

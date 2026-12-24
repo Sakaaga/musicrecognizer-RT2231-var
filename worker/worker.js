@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.14.0";
+const WORKER_VERSION = "4.0.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -133,18 +133,6 @@ async function handleRequest(request, env) {
     if (url.pathname === "/spotify") {
       return handleSpotifyTrack(request, env);
     }
-    if (url.pathname === "/spotify/auth") {
-      return handleSpotifyAuth(request, env);
-    }
-    if (url.pathname === "/spotify/callback") {
-      return handleSpotifyCallback(request, env);
-    }
-    if (url.pathname === "/spotify/playlist/add") {
-      return handleSpotifyPlaylistAdd(request, env);
-    }
-    if (url.pathname === "/spotify/playlist") {
-      return handleSpotifyPlaylist(request, env);
-    }
     if (url.pathname === "/spotify/oembed") {
       return handleSpotifyOEmbed(request);
     }
@@ -155,9 +143,6 @@ async function handleRequest(request, env) {
     }
     if (url.pathname === "/cloud/history") {
       return handleCloudHistory(request, env);
-    }
-    if (url.pathname === "/cloud/ranking") {
-      return handleCloudRanking(request, env);
     }
     if (url.pathname === "/cloud/ranking/user") {
       return handleCloudUserRanking(request, env);
@@ -967,41 +952,6 @@ async function handleCloudHistory(request, env) {
 }
 
 /* ========= GET /cloud/ranking ========= */
-/**
- * 全ユーザーの認識回数ランキングを返す（上位 20 件）。
- * ?period=all（累計, デフォルト）| month（今月のみ・JST 基準）
- * D1 は SQLite なので strftime() 関数を使用する。
- */
-async function handleCloudRanking(request, env) {
-  if (!env.DB) return jsonError("d1_not_bound");
-  const u      = new URL(request.url);
-  const period = u.searchParams.get("period") || "all";
-
-  // SQLite で今月の絞り込み: strftime で年月を比較
-  const whereClause = (period === "month")
-    ? `WHERE strftime('%Y-%m', recognized_at) = strftime('%Y-%m', datetime('now', '+9 hours'))`
-    : "";
-
-  try {
-    await d1Init(env);
-    const result = await env.DB.prepare(
-      `SELECT title, artist, COUNT(*) AS count
-       FROM music_history
-       ${whereClause}
-       GROUP BY title, artist
-       ORDER BY count DESC
-       LIMIT 20`
-    ).all();
-    return new Response(
-      JSON.stringify({ success: true, period, ranking: result.results }),
-      corsJson()
-    );
-  } catch (err) {
-    return new Response(JSON.stringify({ success: false, error: err.message }), corsJson());
-  }
-}
-
-
 /* ========= POST /cloud/ranking/user ========= */
 /**
  * 指定 user_id の認識回数 TOP10 を返す。
@@ -1146,63 +1096,6 @@ async function handleSpotifyTrack(request, env) {
 }
 
 /**
- * GET /spotify/auth?redirect_uri=<フロントのコールバックURL>
- * 必要な環境変数: SPOTIFY_CLIENT_ID
- */
-function handleSpotifyAuth(request, env) {
-  if (!env.SPOTIFY_CLIENT_ID) return jsonError("spotify_not_configured");
-  const u            = new URL(request.url);
-  const redirect_uri = u.searchParams.get("redirect_uri");
-  if (!redirect_uri) return jsonError("missing_redirect_uri");
-
-  const scope = "playlist-modify-public playlist-modify-private playlist-read-private";
-  const state = crypto.randomUUID();
-  const authUrl = new URL("https://accounts.spotify.com/authorize");
-  authUrl.searchParams.set("response_type", "code");
-  authUrl.searchParams.set("client_id",     env.SPOTIFY_CLIENT_ID);
-  authUrl.searchParams.set("scope",         scope);
-  authUrl.searchParams.set("redirect_uri",  redirect_uri);
-  authUrl.searchParams.set("state",         state);
-
-  return new Response(
-    JSON.stringify({ success: true, auth_url: authUrl.toString(), state }),
-    corsJson()
-  );
-}
-
-/**
- * OAuth コールバック。認可コードをアクセストークンに交換する。
- * POST /spotify/callback
- * body: { code, redirect_uri }
- * 必要な環境変数: SPOTIFY_CLIENT_ID, SPOTIFY_CLIENT_SECRET
- */
-async function handleSpotifyCallback(request, env) {
-  if (request.method !== "POST") return jsonError("method_not_allowed");
-  if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return jsonError("spotify_not_configured");
-  let body;
-  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
-
-  const { code, redirect_uri } = body;
-  if (!code || !redirect_uri) return jsonError("missing_params");
-
-  const credentials = btoa(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`);
-  const res = await fetch("https://accounts.spotify.com/api/token", {
-    method: "POST",
-    headers: {
-      "Authorization": `Basic ${credentials}`,
-      "Content-Type":  "application/x-www-form-urlencoded", "User-Agent": UA,
-    },
-    body: new URLSearchParams({ grant_type: "authorization_code", code, redirect_uri }),
-  });
-  const json = await res.json();
-  if (!res.ok) return new Response(JSON.stringify({ success: false, error: json.error }), corsJson());
-  return new Response(
-    JSON.stringify({ success: true, access_token: json.access_token, expires_in: json.expires_in }),
-    corsJson()
-  );
-}
-
-/**
  * Spotify API を呼び、JSON として安全に読む（非 JSON の応答でも例外にしない）。
  * @returns {{ ok:boolean, status:number, json:any, message:string }}
  */
@@ -1271,106 +1164,6 @@ async function findTrackoraPlaylist(headers, knownId) {
     url = r.json?.next || null;
   }
   return { id: null, playlist: null, fail: null };
-}
-
-/**
- * Spotify プレイリスト「Trackora」に楽曲を追加する。
- * POST /spotify/playlist/add
- * body: { access_token, track_uri?, title, artist, playlist_id? }
- *   track_uri があればそのまま使用、なければ title+artist で検索
- *   playlist_id があれば優先（プレイリストの重複作成を防ぐ）
- * 2026年2月の仕様: 作成は POST /me/playlists、追加は POST /playlists/{id}/items
- */
-async function handleSpotifyPlaylistAdd(request, env) {
-  if (request.method !== "POST") return jsonError("method_not_allowed");
-  let body;
-  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
-
-  const { access_token, track_uri, title, artist, playlist_id } = body;
-  if (!access_token || (!track_uri && (!title || !artist))) return jsonError("missing_params");
-
-  const headers = { "Authorization": `Bearer ${access_token}`, "Content-Type": "application/json" };
-
-  // ① トラック URI 解決
-  let uri = track_uri;
-  if (!uri) {
-    const q  = encodeURIComponent(`track:${title} artist:${artist}`);
-    const sr = await spotifyCall(`https://api.spotify.com/v1/search?q=${q}&type=track&limit=1`, { headers });
-    if (!sr.ok) return spotifyFail("search_failed", sr);
-    uri = sr.json?.tracks?.items?.[0]?.uri;
-    if (!uri) return new Response(JSON.stringify({ success: false, error: "track_not_found" }), corsJson());
-  }
-
-  // ② 「Trackora」プレイリストを探す。なければ作成（POST /me/playlists）
-  const found = await findTrackoraPlaylist(headers, playlist_id);
-  if (found.fail) return spotifyFail("playlist_list_failed", found.fail);
-  let plId = found.id;
-  if (!plId) {
-    const cr = await spotifyCall("https://api.spotify.com/v1/me/playlists", {
-      method: "POST", headers,
-      body: JSON.stringify({ name: SPOTIFY_PLAYLIST_NAME, description: "Trackoraで認識した楽曲", public: false }),
-    });
-    if (!cr.ok || !cr.json?.id) return spotifyFail("playlist_create_failed", cr);
-    plId = cr.json.id;
-  }
-
-  // ③ 楽曲追加（POST /playlists/{id}/items）
-  const add = await spotifyCall(`https://api.spotify.com/v1/playlists/${encodeURIComponent(plId)}/items`, {
-    method: "POST", headers,
-    body: JSON.stringify({ uris: [uri] }),
-  });
-  if (!add.ok) return spotifyFail("add_failed", add);
-  return new Response(
-    JSON.stringify({ success: true, playlist_id: plId, snapshot_id: add.json?.snapshot_id }),
-    corsJson()
-  );
-}
-
-/**
- * 「Trackora」プレイリストのトラック一覧を返す。
- * POST /spotify/playlist
- * body: { access_token, playlist_id? }
- * 2026年2月の仕様: GET /playlists/{id}/items、要素は items[].item（旧 items[].track）
- */
-async function handleSpotifyPlaylist(request, env) {
-  if (request.method !== "POST") return jsonError("method_not_allowed");
-  let body;
-  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
-  const { access_token, playlist_id } = body;
-  if (!access_token) return jsonError("missing_params");
-
-  const headers = { "Authorization": `Bearer ${access_token}`, "Content-Type": "application/json" };
-
-  const found = await findTrackoraPlaylist(headers, playlist_id);
-  if (found.fail) return spotifyFail("playlist_list_failed", found.fail);
-  if (!found.id) return new Response(JSON.stringify({ success: true, tracks: [], playlist_id: null }), corsJson());
-
-  const tr = await spotifyCall(`https://api.spotify.com/v1/playlists/${encodeURIComponent(found.id)}/items?limit=50`, { headers });
-  if (!tr.ok) return spotifyFail("items_failed", tr);
-
-  const tracks = (tr.json?.items || [])
-    .map(it => ({ it, t: it.item || it.track }))      // 新: item / 旧: track の両方に対応
-    .filter(x => x.t && x.t.id)
-    .map(({ it, t }) => ({
-      id:           t.id,
-      name:         t.name,
-      artist:       t.artists?.map(a => a.name).join(", ") || "",
-      album:        t.album?.name || "",
-      artwork:      t.album?.images?.[1]?.url || t.album?.images?.[0]?.url || null,
-      duration_ms:  t.duration_ms,
-      preview_url:  t.preview_url ?? null,
-      spotify_url:  t.external_urls?.spotify || null,
-      added_at:     it.added_at
-    }));
-
-  const pl = found.playlist;
-  return new Response(JSON.stringify({
-    success: true,
-    playlist_id:   found.id,
-    playlist_url:  pl?.external_urls?.spotify || null,
-    total:         tr.json?.total ?? pl?.items?.total ?? pl?.tracks?.total ?? tracks.length,
-    tracks
-  }), corsJson());
 }
 
 /**

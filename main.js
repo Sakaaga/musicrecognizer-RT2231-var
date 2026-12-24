@@ -26,9 +26,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
 /* ========= 設定 ========= */
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
-// spotify-callback.html がポップアップオープナーとして参照するため window に公開
-window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.14.0";
+const APP_VERSION = "4.0.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -993,8 +991,6 @@ function renderCandidateCard(m, i, conf, artist) {
     ${isrcUpcHtml}
     ${buildStreamingLinks(m.title, artist, streamId, m)}
     <button class="share-card-btn" onclick="openShareCardModal(this.closest('.candidate-card'))">🖼️ シェアカードを作成</button>
-    <button class="compare-add-btn" onclick="addToComparison(currentTrackInfo)">➕ 比較リストに追加</button>
-    ${i === 0 && SPOTIFY_API_ENABLED ? `<button class="spotify-playlist-btn" id="spotifyPlaylistBtn" data-title="${escapeHtml(m.title)}" data-artist="${escapeHtml(artist)}" onclick="addToSpotifyPlaylist(this.dataset.title, this.dataset.artist)">🎵 プレイリストに追加</button>` : ''}
     ${i > 0 ? `<button class="cand-activate-btn" onclick="activateCandidateByIndex(${i})">この候補を使う →</button>` : ''}
   </div>`;
 
@@ -1798,70 +1794,6 @@ function setCloudSyncStatus(type, message) {
   el.style.display = "";
   el.className = `cloud-sync-status cloud-sync-status--${type}`;
   el.textContent = message;
-}
-
-/* ========= ランキング 関数群 ========= */
-
-/**
- * Worker 経由で Cloudflare D1 からランキングを取得して描画する。
- * @param {"all"|"month"} period  累計 or 今月
- */
-async function loadRanking(period = "all") {
-  const list = document.getElementById("rankingList");
-  if (!list) return;
-
-  // タブのアクティブ状態を更新
-  document.querySelectorAll(".ranking-tab").forEach(btn => {
-    btn.classList.toggle("ranking-tab--active", btn.dataset.period === period);
-  });
-
-  list.innerHTML = '<div class="ranking-loading">読み込み中…</div>';
-
-  try {
-    const res  = await fetch(`${WORKER_URL}cloud/ranking?period=${period}`);
-    const json = await res.json();
-    if (!json.success) throw new Error(json.error);
-    renderRanking(json.ranking, period);
-  } catch (err) {
-    list.innerHTML = `<div class="ranking-error">ランキングを読み込めませんでした<br><small>${escapeHtml(String(err.message ?? err))}</small></div>`;
-  }
-}
-
-/**
- * ランキングデータを HTML リストとして描画する。
- * @param {Array<{title:string, artist:string, count:number}>} items
- * @param {"all"|"month"} period
- */
-function renderRanking(items, period) {
-  const list = document.getElementById("rankingList");
-  if (!list) return;
-
-  if (!items || items.length === 0) {
-    const label = period === "month" ? "今月" : "まだ";
-    list.innerHTML = `<div class="ranking-empty">${label}認識データがありません</div>`;
-    return;
-  }
-
-  // 1位の count を基準に棒グラフ幅を計算
-  const maxCount = items[0]?.count || 1;
-
-  list.innerHTML = items.map((item, i) => {
-    const rank      = i + 1;
-    const rankClass = rank <= 3 ? `rank-num--${rank}` : "rank-num--other";
-    const barWidth  = Math.max(4, Math.round((item.count / maxCount) * 100));
-    return `
-      <div class="ranking-item">
-        <span class="rank-num ${rankClass}">${rank}</span>
-        <div class="ranking-item-body">
-          <div class="ranking-item-bar" style="width:${barWidth}%"></div>
-          <div class="ranking-item-info">
-            <span class="ranking-item-title">${escapeHtml(item.title)}</span>
-            <span class="ranking-item-artist">${escapeHtml(item.artist)}</span>
-          </div>
-        </div>
-        <span class="ranking-count">${item.count}<span class="ranking-count-unit">回</span></span>
-      </div>`;
-  }).join("");
 }
 
 /** お気に入りフィルターの状態（true = ⭐のみ表示） */
@@ -2961,7 +2893,6 @@ function initKeyboardShortcuts() {
       closeShareCardModal();
       closeCloudSyncModal();
       closeExportModal();
-      closeComparisonModal();
       return;
     }
 
@@ -4162,425 +4093,6 @@ function clearUserError(id) {
   document.querySelectorAll(`#userErrorArea [data-err-id="${id}"]`).forEach(el => el.remove());
 }
 
-/* ========= 曲情報比較機能 ========= */
-let comparisonList = [];
-
-function addToComparison(trackInfo) {
-  if (comparisonList.length >= 5) {
-    showToast('比較リストは最大5曲までです', 'error');
-    return;
-  }
-  
-  comparisonList.push(trackInfo);
-  showToast(`比較リストに追加: ${trackInfo.title}`, 'success');
-  updateComparisonView();
-}
-
-function removeFromComparison(index) {
-  comparisonList.splice(index, 1);
-  updateComparisonView();
-  showToast('比較リストから削除しました', 'info');
-}
-
-function clearComparison() {
-  comparisonList = [];
-  updateComparisonView();
-  showToast('比較リストをクリアしました', 'info');
-}
-
-function updateComparisonView() {
-  const wrap     = document.getElementById("comparisonTableWrap");
-  const count    = document.getElementById("comparisonCount");
-  const fab      = document.getElementById("compareFab");
-  const fabCount = document.getElementById("compareFabCount");
-  if (count)    count.textContent    = comparisonList.length;
-  if (fab)      fab.style.display    = comparisonList.length > 0 ? "" : "none";
-  if (fabCount) fabCount.textContent = comparisonList.length;
-
-  if (!wrap) return;
-
-  if (comparisonList.length === 0) {
-    wrap.innerHTML = "<div class='cloud-sync-hint'>比較リストは空です。認識結果の「➕ 比較リストに追加」ボタンで追加してください。</div>";
-    return;
-  }
-
-  // フィールド定義
-  const fields = [
-    { key: "title",       label: "曲名" },
-    { key: "artist",      label: "アーティスト" },
-    { key: "album",       label: "アルバム" },
-    { key: "genre",       label: "ジャンル" },
-    { key: "releaseDate", label: "リリース日" },
-    { key: "isrc",        label: "ISRC" },
-    { key: "durationMs",  label: "再生時間",
-      fmt: v => v ? `${Math.floor(v/60000)}:${String(Math.floor((v%60000)/1000)).padStart(2,"0")}` : "—" },
-    { key: "spotifyUrl",  label: "Spotify",
-      fmt: v => v && /^https:\/\/open\.spotify\.com\//.test(v)
-        ? `<a href="${escapeHtml(v)}" target="_blank" rel="noopener" class="compare-link">開く ↗</a>`
-        : "—" },
-  ];
-
-  // ヘッダー行（アルバムアート + 曲名 + 削除ボタン）
-  const headerCells = comparisonList.map((t, i) => `
-    <th>
-      ${t.albumArt ? `<img src="${escapeHtml(t.albumArt)}" class="compare-art" alt="art">` : '<div class="compare-art" style="background:var(--bg-deep);display:inline-block;"></div>'}
-      <div style="font-size:.8rem;margin-top:4px;max-width:120px;white-space:normal;word-break:break-word;">${escapeHtml(t.title || '')}</div>
-      <button class="compare-remove-btn" onclick="removeFromComparison(${i})" title="削除">✕ 削除</button>
-    </th>`).join("");
-
-  let html = `<table class="comparison-table">
-    <thead><tr><th style="min-width:90px;">項目</th>${headerCells}</tr></thead>
-    <tbody>`;
-
-  for (const f of fields) {
-    html += `<tr><td class="compare-field-label">${escapeHtml(f.label)}</td>`;
-    const vals = comparisonList.map(t => {
-      const raw = t?.[f.key];
-      if (f.fmt) return f.fmt(raw);
-      return raw ? escapeHtml(String(raw)) : "<span class='compare-empty'>—</span>";
-    });
-    // 値が全部同じなら通常、違えばハイライト（空欄は除外して比較）
-    const nonEmpty = vals.filter(v => v !== "<span class='compare-empty'>—</span>");
-    const allSame  = nonEmpty.length === 0 || nonEmpty.every(v => v === nonEmpty[0]);
-    html += vals.map(v => `<td class="${allSame ? "" : "compare-diff"}">${v}</td>`).join("");
-    html += "</tr>";
-  }
-
-  html += "</tbody></table>";
-  wrap.innerHTML = html;
-}
-
-/** 比較モーダルを開く。 */
-function openComparisonModal() {
-  updateComparisonView();
-  const modal = document.getElementById("comparisonModal");
-  if (modal) modal.classList.add("is-open");
-}
-
-/** 比較モーダルを閉じる。 */
-function closeComparisonModal() {
-  const modal = document.getElementById("comparisonModal");
-  if (modal) modal.classList.remove("is-open");
-}
-
-/* ========= Spotify プレイリスト表示 ========= */
-
-/**
- * 「Trackora」プレイリストを取得して表示する。
- * トークンがなければ OAuth フローを起動する。
- */
-async function loadSpotifyPlaylist() {
-  const section  = document.getElementById("spotifyPlaylistSection");
-  const content  = document.getElementById("spotifyPlaylistContent");
-  if (!section || !content) return;
-
-  section.style.display = "block";
-
-  let token = getSpotifyToken();
-  if (!token) {
-    await startSpotifyAuth();
-    token = getSpotifyToken();
-    if (!token) return;
-  }
-
-  content.innerHTML = `<div class="spotify-pl-loading"><span class="loading-spinner"></span> プレイリストを読み込み中...</div>`;
-
-  try {
-    const res  = await fetch(`${WORKER_URL}spotify/playlist`, {
-      method:  "POST",
-      headers: { "Content-Type": "application/json" },
-      body:    JSON.stringify({ access_token: token, playlist_id: localStorage.getItem("spotify_playlist_id") || null })
-    });
-    const json = await res.json();
-
-    if (!json.success) {
-      if (["needs_reauth", "spotify_premium_required", "spotify_user_not_registered", "spotify_forbidden"].includes(json.error)) {
-        const why = [json.status, json.detail].filter(Boolean).join(" ");
-        content.innerHTML = `<div class="spotify-playlist-login"><p>Spotify のプレイリストを読み込めませんでした。${escapeHtml(why)}</p>
-          <button onclick="startSpotifyAuth()" class="spotify-playlist-btn">🔑 Spotify に再ログイン</button></div>`;
-        showSpotifyFailure(json, "spotify-list", { label: "🔄 再試行", onClick: () => loadSpotifyPlaylist() });
-        return;
-      }
-      throw new Error(json.detail ? `${json.error}: ${json.detail}` : json.error);
-    }
-    if (json.playlist_id) localStorage.setItem("spotify_playlist_id", json.playlist_id);
-
-    if (!json.tracks || json.tracks.length === 0) {
-      content.innerHTML = `
-        <div class="spotify-pl-empty">
-          <p>「Trackora」プレイリストにまだ曲がありません。</p>
-          <p>認識結果の「🎵 プレイリストに追加」ボタンで追加できます。</p>
-        </div>`;
-      return;
-    }
-
-    // playlist_url は Spotify ドメインのみ許可
-    const safePlUrl = (json.playlist_url && /^https:\/\/open\.spotify\.com\//.test(json.playlist_url))
-      ? json.playlist_url : null;
-    const safeTotal = parseInt(json.total, 10) || 0;
-
-    // ヘッダーを DOM API で構築
-    const header = document.createElement("div");
-    header.className = "spotify-pl-header";
-
-    const countSpan = document.createElement("span");
-    countSpan.className = "spotify-pl-count";
-    countSpan.textContent = `${safeTotal} 曲`;
-    header.appendChild(countSpan);
-
-    if (safePlUrl) {
-      const link = document.createElement("a");
-      link.href      = safePlUrl;
-      link.target    = "_blank";
-      link.rel       = "noopener";
-      link.className = "spotify-open-link";
-      link.textContent = "Spotify で開く ↗";
-      header.appendChild(link);
-    }
-
-    // トラックリストを DOM API で構築（onclick 属性を addEventListener に変更）
-    const list = document.createElement("div");
-    list.className = "spotify-pl-list";
-
-    json.tracks.forEach(t => {
-      const rawMs    = parseInt(t.duration_ms, 10);
-      const duration = rawMs > 0
-        ? `${Math.floor(rawMs / 60000)}:${String(Math.floor((rawMs % 60000) / 1000)).padStart(2, "0")}`
-        : "";
-
-      const item = document.createElement("div");
-      item.className = "spotify-pl-item";
-      // addEventListener で onClick を設定（innerHTML の onclick 属性を回避）
-      const trackId = String(t.id || "");
-      item.addEventListener("click", () => embedSpotifyTrack(trackId));
-
-      if (t.artwork && /^https:\/\//.test(t.artwork)) {
-        const img = document.createElement("img");
-        img.className   = "spotify-pl-art";
-        img.src         = t.artwork;
-        img.alt         = "art";
-        img.loading     = "lazy";
-        item.appendChild(img);
-      } else {
-        const empty = document.createElement("div");
-        empty.className = "spotify-pl-art spotify-pl-art--empty";
-        empty.textContent = "🎵";
-        item.appendChild(empty);
-      }
-
-      const info = document.createElement("div");
-      info.className = "spotify-pl-info";
-
-      const titleEl = document.createElement("div");
-      titleEl.className   = "spotify-pl-title";
-      titleEl.textContent = t.name ?? "";
-
-      const artistEl = document.createElement("div");
-      artistEl.className   = "spotify-pl-artist";
-      artistEl.textContent = t.artist ?? "";
-
-      info.appendChild(titleEl);
-      info.appendChild(artistEl);
-      item.appendChild(info);
-
-      const durSpan = document.createElement("span");
-      durSpan.className   = "spotify-pl-duration";
-      durSpan.textContent = duration;
-      item.appendChild(durSpan);
-
-      const play = document.createElement("span");
-      play.className   = "spotify-pl-play";
-      play.textContent = "▶";
-      item.appendChild(play);
-
-      list.appendChild(item);
-    });
-
-    content.innerHTML = "";
-    content.appendChild(header);
-    content.appendChild(list);
-
-  } catch (err) {
-    content.innerHTML = `<div class="spotify-pl-empty">読み込みに失敗しました: ${escapeHtml(err.message)}</div>`;
-    showUserError({
-      id: "spotify-list", title: "Spotify のプレイリストを読み込めませんでした",
-      message: "通信エラー、またはサーバー側のエラーです。時間をおいて再試行してください。",
-      detail: err.message, actions: [{ label: "🔄 再試行", onClick: () => loadSpotifyPlaylist() }]
-    });
-  }
-}
-
-/** プレイリストから曲を選んで Spotify embed に表示する。 */
-function embedSpotifyTrack(trackId) {
-  if (!trackId) return;
-  const prevSection = document.getElementById("previewSection");
-  if (prevSection) prevSection.style.display = "block";
-  showSpotifyEmbed(trackId);
-  window.scrollTo({ top: 0, behavior: "smooth" });
-}
-
-/* ========= Spotify プレイリスト連携 ========= */
-/**
- * localStorage に保存された Spotify アクセストークンを返す。
- * 期限切れ（expires_at を過ぎている）なら null を返す。
- */
-function getSpotifyToken() {
-  const token     = localStorage.getItem("spotify_access_token");
-  const expiresAt = parseInt(localStorage.getItem("spotify_token_expires_at") || "0", 10);
-  if (!token || Date.now() > expiresAt) return null;
-  return token;
-}
-
-/**
- * Spotify OAuth フローを開始する。
- * Worker /spotify/auth から認可 URL を取得してポップアップウィンドウで開く。
- * 認可後、ポップアップが localStorage に access_token を書き込んで閉じる。
- */
-async function startSpotifyAuth() {
-  const redirectUri = `${location.origin}${location.pathname}spotify-callback.html`;
-  try {
-    const res  = await fetch(`${WORKER_URL}spotify/auth?redirect_uri=${encodeURIComponent(redirectUri)}`);
-    const json = await res.json();
-    if (!json.success) throw new Error(json.error);
-    // auth_url は Spotify の認可エンドポイントのみ許可（オープンリダイレクト対策）
-    if (!json.auth_url || !/^https:\/\/accounts\.spotify\.com\/authorize/.test(json.auth_url)) {
-      throw new Error('Invalid auth URL');
-    }
-    localStorage.setItem("spotify_auth_state", json.state);
-    const popup = window.open(json.auth_url, "spotify_auth", "width=480,height=640");
-    // ポップアップが閉じたら状態チェック
-    const timer = setInterval(() => {
-      if (popup?.closed) {
-        clearInterval(timer);
-        const token = getSpotifyToken();
-        if (token) {
-          showToast("Spotify 連携完了 ✓", "success");
-          clearUserError("spotify-add"); clearUserError("spotify-list");
-          loadSpotifyPlaylist();   // 古い「再ログインしてください」の表示を更新する
-        } else {
-          showToast("Spotify 連携がキャンセルされました", "info");
-        }
-      }
-    }, 500);
-  } catch (err) {
-    showToast(`Spotify 認証エラー: ${err.message}`, "error");
-  }
-}
-
-/**
- * 現在認識中の楽曲を Spotify プレイリスト「Trackora」に追加する。
- * 未ログインの場合は OAuth フローを開始する。
- * @param {string} title
- * @param {string} artist
- * @param {string|null} trackUri  Spotify track URI（任意）
- */
-async function addToSpotifyPlaylist(title, artist, trackUri = null) {
-  const token = getSpotifyToken();
-  if (!token) {
-    showToast("Spotify にログインしてプレイリスト追加します...", "info");
-    await startSpotifyAuth();
-    return;
-  }
-  const btn = document.getElementById("spotifyPlaylistBtn");
-  if (btn) { btn.disabled = true; btn.textContent = "追加中…"; }
-  clearUserError("spotify-add");
-
-  const resetBtn = () => { if (btn) { btn.disabled = false; btn.textContent = "🎵 プレイリストに追加"; } };
-  const retry  = { label: "🔄 再試行", onClick: () => addToSpotifyPlaylist(title, artist, trackUri) };
-  const openSp = { label: "🎵 Spotify で検索", href: `https://open.spotify.com/search/${encodeURIComponent(`${title} ${artist}`)}` };
-
-  try {
-    const res  = await fetch(`${WORKER_URL}spotify/playlist/add`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        access_token: token, title, artist, track_uri: trackUri,
-        playlist_id: localStorage.getItem("spotify_playlist_id") || null   // 保存済みの ID があれば、同じプレイリストに追加する
-      }),
-    });
-    const json = await res.json();
-    if (json.success) {
-      if (json.playlist_id) localStorage.setItem("spotify_playlist_id", json.playlist_id);
-      showToast("✅ Spotify プレイリストに追加しました", "success");
-      if (btn) btn.textContent = "✅ 追加済み";
-      return;
-    }
-
-    // ---- 失敗: 原因ごとに案内する ----
-    const detail = [json.error, json.stage, json.status, json.detail].filter(Boolean).join(" / ");
-    if (showSpotifyFailure(json, "spotify-add", retry)) {
-      // 原因別の案内を表示済み
-    } else if (json.error === "track_not_found") {
-      showUserError({
-        id: "spotify-add", title: "Spotify でこの曲が見つかりませんでした",
-        message: "Spotify のカタログに該当する曲がないか、表記が違う可能性があります。Spotify で検索して、手動で追加してください。",
-        detail, actions: [openSp], report: false
-      });
-    } else if (json.error === "internal_error") {
-      showUserError({
-        id: "spotify-add", title: "サーバー側でエラーが起きました",
-        message: "Trackora のサーバー（Cloudflare Worker）で予期しないエラーが起きました。時間をおいて再試行しても直らない場合は、報告をお願いします。",
-        detail, actions: [retry, openSp]
-      });
-    } else {
-      showUserError({
-        id: "spotify-add", title: "プレイリストに追加できませんでした",
-        message: "Spotify への追加に失敗しました。もう一度お試しください。直らない場合は、Spotify で直接追加するか、報告をお願いします。",
-        detail, actions: [retry, openSp]
-      });
-    }
-    resetBtn();
-  } catch (err) {
-    // fetch 自体の失敗（オフライン・Worker に届かない・CORS など）
-    showUserError({
-      id: "spotify-add", title: "プレイリストに追加できませんでした（通信エラー）",
-      message: "Trackora のサーバー（Cloudflare Worker）に接続できませんでした。ネットワークを確認して再試行してください。Worker の更新直後は、少し待つと直ることがあります。",
-      detail: err.message, actions: [retry, openSp]
-    });
-    resetBtn();
-  }
-}
-
-/**
- * Spotify のエラーを利用者向けに表示する。表示したら true。
- *   needs_reauth                  → 再ログイン
- *   spotify_premium_required      → 開発モードの制限（アプリ所有者の Premium が必要）
- *   spotify_user_not_registered   → 開発モードの制限（ユーザー管理に未登録のアカウント）
- *   spotify_forbidden             → その他の 403
- * Spotify が返した詳細（status / detail）を画面に出し、原因を特定できるようにする。
- */
-function showSpotifyFailure(json, id, retry) {
-  const detail = [json.error, json.stage, json.status, json.detail].filter(Boolean).join(" / ");
-  const dash = { label: "🛠 Spotify Developer Dashboard", href: "https://developer.spotify.com/dashboard" };
-  const relogin = { label: "🔑 Spotify に再ログイン", onClick: () => { clearSpotifyToken(); startSpotifyAuth(); } };
-  if (json.error === "needs_reauth") {
-    clearSpotifyToken();
-    showUserError({ id, title: "Spotify への再ログインが必要です",
-      message: "Spotify の認証の期限が切れたか、プレイリストを操作する権限が足りません。ログインし直してください。", detail, actions: [relogin] });
-  } else if (json.error === "spotify_premium_required") {
-    showUserError({ id, title: "Spotify の開発モードの制限に当たっています",
-      message: "2026年2月の変更で、開発モードのアプリは、所有者のアカウントが Spotify Premium でないと API が 403 で拒否されます。Premium の登録状態を確認してください（Dashboard でアプリを確認できます）。",
-      detail, actions: [dash, ...(retry ? [retry] : [])] });
-  } else if (json.error === "spotify_user_not_registered") {
-    showUserError({ id, title: "このアカウントは、アプリのユーザー管理に登録されていません",
-      message: "開発モードのアプリは、Dashboard の User Management に登録したアカウント（最大5人）だけが使えます。ログイン中の Spotify アカウントのメールアドレスを追加してください。",
-      detail, actions: [dash, ...(retry ? [retry] : [])] });
-  } else if (json.error === "spotify_forbidden") {
-    showUserError({ id, title: "Spotify が操作を拒否しました（403）",
-      message: "原因は下の詳細に出ています。開発モードの制限（所有者の Premium・ユーザー登録）や、アプリの設定を確認してください。",
-      detail, actions: [dash, relogin, ...(retry ? [retry] : [])] });
-  } else {
-    return false;
-  }
-  return true;
-}
-
-/** Spotify のトークンを消す（再ログインを促す前に） */
-function clearSpotifyToken() {
-  localStorage.removeItem("spotify_access_token");
-  localStorage.removeItem("spotify_token_expires_at");
-}
-
 /* ========= 共有機能 ========= */
 function shareTrack(title, artist, url) {
   if (navigator.share) {
@@ -4888,12 +4400,6 @@ document.addEventListener('DOMContentLoaded', function() {
     initStatsPanel();
 
     // 最終同期日時を復元
-    // Spotify ログイン済みならプレイリストセクションを表示
-    if (SPOTIFY_API_ENABLED && getSpotifyToken()) {
-      const plSection = document.getElementById("spotifyPlaylistSection");
-      if (plSection) plSection.style.display = "block";
-      loadSpotifyPlaylist();
-    }
     _restoreLastSyncTime();
 
     // ⭐ お気に入りフィルターボタン
@@ -4930,9 +4436,6 @@ document.addEventListener('DOMContentLoaded', function() {
         applyFilter();
       });
     }
-
-    // ランキング初期読み込み（ページ表示後に非同期で取得）
-    loadRanking("all");
 
     // =====================================================
     // CookieYes 同意ゲート（GTM 経由で読み込み）
@@ -5104,17 +4607,7 @@ document.addEventListener('DOMContentLoaded', function() {
     window.openCloudSyncModal           = openCloudSyncModal;
     window.closeCloudSyncModal          = closeCloudSyncModal;
     window.copyCloudUserId              = copyCloudUserId;
-    window.loadRanking                  = loadRanking;
     window.toggleStarred                = toggleStarred;
-    window.addToComparison              = addToComparison;
-    window.removeFromComparison         = removeFromComparison;
-    window.clearComparison              = clearComparison;
-    window.openComparisonModal          = openComparisonModal;
-    window.closeComparisonModal         = closeComparisonModal;
-    window.addToSpotifyPlaylist         = addToSpotifyPlaylist;
-    window.startSpotifyAuth             = startSpotifyAuth;
-    window.loadSpotifyPlaylist          = loadSpotifyPlaylist;
-    window.embedSpotifyTrack            = embedSpotifyTrack;
     
     
   } catch (err) {

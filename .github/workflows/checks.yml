@@ -22,7 +22,7 @@ jobs:
       - name: JavaScript syntax (ESM files are checked as .mjs)
         run: |
           set -e
-          for f in main.js features.js setlist.js sw.js middleware.js worker/worker.js; do
+          for f in main.js features.js setlist.js tabs.js sw.js middleware.js worker/worker.js; do
             cp "$f" /tmp/check.mjs
             node --check /tmp/check.mjs && echo "ok: $f"
           done

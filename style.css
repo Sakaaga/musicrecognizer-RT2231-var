@@ -3222,3 +3222,14 @@ body.dark .wiki-beta-badge { background: rgba(245,158,11,.18); color: #fcd34d; }
 .tf-note { display: block; margin: 6px 0; font-size: 12px; color: var(--txt-muted); }
 .tf-details summary { cursor: pointer; font-weight: 700; margin-bottom: 8px; }
 .tf-card input[type="number"] { width: 90px; margin-right: 8px; }
+
+/* ===== v4.0.0 タブ ===== */
+.app-tabs { display: flex; gap: 4px; position: sticky; top: 0; z-index: 100; padding: 8px 12px; background: var(--bg-base); border-bottom: 1px solid var(--border); }
+.app-tab { flex: 1; padding: 8px 4px; font-size: 13px; background: transparent; color: var(--txt-secondary); box-shadow: none; }
+.app-tab[aria-current="page"] { background: var(--accent); color: #fff; }
+.container { overflow: visible; }
+body[data-tab="recognize"] section:not([data-tab="recognize"]),
+body[data-tab="library"] section:not([data-tab="library"]),
+body[data-tab="setlist"] section:not([data-tab="setlist"]),
+body[data-tab="settings"] section:not([data-tab="settings"]) { display: none !important; }
+section[data-tab="settings"] .theme-toggle, section[data-tab="settings"] .shortcut-fab { display: inline-flex; margin: 8px 8px 0 0; }

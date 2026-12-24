@@ -39,9 +39,7 @@ Vercel (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 - **iTunes 30-second preview** + Apple Music direct link
 - **Wikipedia** artist summary (Japanese preferred, English fallback)
 - **Recognition history** stored in IndexedDB + Cloudflare D1 cloud sync
-- **Global ranking** (all-time / monthly) across all anonymous users
 - **Offline support** via Service Worker (Cache First strategy)
-- **Comparison table** for up to 5 tracks side-by-side
 - **Share card** image generation (Canvas, no external libraries)
 - **Dark mode**, keyboard shortcuts, stats dashboard
 - **AI agent discovery**: ARD manifest (\`/.well-known/ai-catalog.json\`), WebMCP tools, DNS-AID records
@@ -57,13 +55,8 @@ Vercel (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 | POST | \`/youtube\` | MV / lyrics search (top 10) |
 | POST | \`/wikipedia\` | Artist summary |
 | POST | \`/spotify\` | Track details |
-| GET  | \`/spotify/auth\` | OAuth authorization URL |
-| POST | \`/spotify/callback\` | Token exchange |
-| POST | \`/spotify/playlist\` | List tracks in the playlist |
-| POST | \`/spotify/playlist/add\` | Add to playlist |
 | POST | \`/cloud/sync\` | Save recognition to D1 |
 | POST | \`/cloud/history\` | Fetch user history |
-| GET  | \`/cloud/ranking\` | Global ranking |
 | POST | \`/cloud/ranking/user\` | User TOP 10 |
 
 ## Tech Stack
