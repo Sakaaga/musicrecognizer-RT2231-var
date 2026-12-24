@@ -71,13 +71,13 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.11.1";
+const WORKER_VERSION = "3.11.2";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
  * MusicBrainz / Wikipedia などのポリシーに従い連絡先（URL）を含める。
  */
-const UA = `Trackora/${WORKER_VERSION} (+https://trackora.sakaaga.cc/)`;
+const UA = `Trackora/${WORKER_VERSION} (https://github.com/Sakaaga)`;
 
 export default {
   async fetch(request, env) {

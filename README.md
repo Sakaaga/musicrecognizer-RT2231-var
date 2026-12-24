@@ -1,4 +1,4 @@
-# 🎵 Trackora `v3.11.1`
+# 🎵 Trackora `v3.11.2`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -572,7 +572,7 @@ Premium でない所有者でも動くよう、Web API を使わない方法に�
 
 ## User-Agent
 
-`worker/worker.js` の `UA`（`Trackora/<WORKER_VERSION> (+https://trackora.sakaaga.cc/)`）を、外部 API への全リクエストに付けます。リリース時は `WORKER_VERSION` も更新してください。ブラウザから直接送るリクエストはブラウザの UA が使われます。
+`worker/worker.js` の `UA`（`Trackora/<WORKER_VERSION> (https://github.com/Sakaaga)`）を、外部 API への全リクエストに付けます。リリース時は `WORKER_VERSION` も更新してください。ブラウザから直接送るリクエストはブラウザの UA が使われます。
 
 ---
 
@@ -807,6 +807,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.10.2** | 差別化案を [docs/differentiation.md](docs/differentiation.md) に追加（GitHub のリンクは v3.3.3 で `Sakaaga` に更新済みであることを確認）。 |
 | **v3.11.0** | クレジット生成、日本語表記の併記、歌う・弾くリンク、バージョン比較（Worker `POST /versions`）、クラウド同期のオン・オフ（新規はオフ）、再試行ガイドと開始位置指定を追加。新ファイル `features.js`。 |
 | **v3.11.1** | Worker から外部 API への全リクエストに共通の User-Agent を付与（ACRCloud・YouTube・Spotify で不足していた分を追加）。UA のバージョンが古いままだった不具合を修正。 |
+| **v3.11.2** | User-Agent の連絡先を GitHub プロフィール（https://github.com/Sakaaga）に変更。Wikimedia のポリシー（名前/版 と 連絡先）に合わせた形式。 |
 
 ---
 
