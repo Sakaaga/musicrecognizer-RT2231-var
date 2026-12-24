@@ -1,5 +1,5 @@
-/* Trackora v3.11.0 追加機能（仕様: docs/spec-v3.11.0.md）
- * クレジット生成 / 日本語表記 / 歌う・弾くリンク / バージョン比較 / 同期スイッチ / 再試行ガイド
+/* Trackora 追加機能（v3.11.0〜）（仕様: docs/spec-v3.11.0.md）
+ * クレジット生成 / 日本語表記 / 歌う・弾くの埋め込み検索 / 同期スイッチ / 再試行ガイド
  * 文字列は textContent で入れる（外部データを HTML として解釈しない） */
 const TF = (() => {
   const SYNC_KEY = "cloud_sync_enabled";
@@ -20,7 +20,7 @@ const TF = (() => {
     return e;
   }
   const panel = () => document.getElementById("tfPanel");
-  const clear = () => { seq++; panel()?.replaceChildren(); };
+  const clear = () => { seq++; ytPick = null; panel()?.replaceChildren(); };
 
   /* 選択中の曲のパネルを作る */
   async function onTrack(m, artist, itunesP, mbP) {
@@ -44,13 +44,6 @@ const TF = (() => {
     function render() {
       const n = name();
       jaLine.textContent = (ja.title || ja.artist) ? `🇯🇵 ${n.title} / ${n.artist}（${ja.src}）` : "";
-      links.replaceChildren(...["カラオケ", "歌ってみた", "弾いてみた"].map(word => {
-        const a = el("a", `${word}を探す`, "mb-link");
-        a.href = `https://www.youtube.com/results?search_query=${encodeURIComponent(`${n.title} ${n.artist} ${word}`)}`;
-        a.target = "_blank";
-        a.rel = "noopener";
-        return a;
-      }));
       const uniq = key => [...new Set((mb?.works || []).flatMap(w => w[key] || []))].join("、");
       credit.value = [
         ["曲名", n.title], ["アーティスト", n.artist],
@@ -62,13 +55,23 @@ const TF = (() => {
     const copy = el("button", "📋 クレジットをコピー", "secondary small");
     copy.onclick = () => navigator.clipboard.writeText(credit.value)
       .then(() => showToast("コピーしました", "success"), () => showToast("コピーできませんでした", "error"));
-    const ver = el("button", "🔀 バージョンを見る", "secondary small");
-    const verList = el("div", "", "tf-versions");
-    ver.onclick = () => loadVersions(t, mb, ver, verList, my);
+    // 同じ YouTube プレーヤーに、選んだ種類の候補を表示する
+    [["", "公式MV"], ...Object.entries(YT_WORDS)].forEach(([mode, word]) => {
+      const b = el("button", word, "secondary small");
+      b.onclick = () => {
+        const n = name();
+        ytPick = mode ? { mode, title: n.title, artist: n.artist } : null;
+        fetchAndShowYouTube(t.title, t.artist, mode ? null : mb?.youtube_url);
+        document.getElementById("youtubeSection")?.scrollIntoView({ behavior: "smooth" });
+      };
+      links.append(b);
+    });
 
-    card.append(el("h4", "📝 クレジット"), jaLine, credit, copy,
-      el("p", "概要欄用の下書きです。曲の利用許諾にはなりません。", "tf-note"),
-      el("h4", "🎤 歌う・弾く"), links, ver, verList);
+    // クレジットは常に閉じた状態で表示する
+    const details = el("details", "", "tf-details");
+    details.append(el("summary", "📝 クレジット"), credit, copy,
+      el("p", "概要欄用の下書きです。曲の利用許諾にはなりません。", "tf-note"));
+    card.append(jaLine, el("h4", "🎤 YouTube で歌う・弾く"), links, details);
     box.append(card);
     render();
 
@@ -81,31 +84,6 @@ const TF = (() => {
       ja = { title: it.trackName, artist: it.artistName, src: "Apple Music" };
     }
     render();
-  }
-
-  async function loadVersions(t, mb, btn, out, my) {
-    btn.disabled = true;
-    out.textContent = "検索中…";
-    try {
-      const res = await fetch(`${WORKER_URL}versions`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: t.title, artist: t.artist, work_id: mb?.works?.[0]?.id })
-      });
-      const json = await res.json();
-      if (my !== seq) return;
-      if (!json.success) throw new Error(json.error);
-      out.replaceChildren(...json.versions.map(v => {
-        const a = el("a", `［${v.kind}${v.same_work ? "・同一作品" : ""}］${v.title} / ${v.artist}`, "tf-version");
-        a.href = `https://musicbrainz.org/recording/${encodeURIComponent(v.id)}`;
-        a.target = "_blank";
-        a.rel = "noopener";
-        return a;
-      }));
-      if (!json.versions.length) out.textContent = "見つかりませんでした";
-    } catch {
-      out.textContent = "取得できませんでした（Worker の更新直後は少し待ってください）";
-      btn.disabled = false;
-    }
   }
 
   /* 認識できなかったときの案内と、開始位置を変えた再判定 */

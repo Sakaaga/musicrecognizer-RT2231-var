@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.11.2";
+const APP_VERSION = "3.12.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -3318,20 +3318,24 @@ function extractYouTubeVideoId(url) {
 
 // MusicBrainzのURLかAPIどちらかからvideo IDを取得して埋め込みを表示
 async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
+  // カラオケなどを選んでいる間は、自動の再取得でも選んだ種類を保つ
+  if (ytPick) ({ title, artist } = ytPick);
+  const mode = ytPick?.mode || (ytLyricsMode ? "lyrics" : "default");
+  const my = ++_ytSeq;   // 後から始めた検索があれば、古い結果は描画しない
   const section = document.getElementById("youtubeSection");
   const content = document.getElementById("youtubeContent");
   if (!section || !content) return;
 
   _lastYtMbUrl = mbYoutubeUrl || null;
-  const lyrics = ytLyricsMode;                       // 歌詞付きモード: MusicBrainz の公式MVリンクは使わず、日本語の「歌詞」で検索する
-  const ytCacheKey = (lyrics ? "" : (mbYoutubeUrl || "")) + (lyrics ? "::lyrics" : "");
+  // MV 以外では MusicBrainz の公式 MV リンクを使わず検索する
+  const ytCacheKey = mode === "default" ? (mbYoutubeUrl || "") : `::${mode}`;
   clearUserError("yt-search");
   clearUserError("yt-embed");
 
   // キャッシュ確認
   const cachedYt = _cacheGet("yt", title, artist + ytCacheKey);
   if (cachedYt) {
-    debugLog("YouTube: キャッシュ使用", { title, artist, lyrics });
+    debugLog("YouTube: キャッシュ使用", { title, artist, mode });
     section.style.display = "block";
     renderYouTubeEmbed(content, cachedYt, false);
     return;
@@ -3340,10 +3344,10 @@ async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
   section.style.display = "block";
   content.innerHTML = `<div class="yt-loading"><span class="loading-spinner"></span> YouTube動画を検索中...</div>`;
 
-  debugLog("YouTube: 検索開始", { title, artist, lyrics, has_mb_youtube_url: !!mbYoutubeUrl });
+  debugLog("YouTube: 検索開始", { title, artist, mode, has_mb_youtube_url: !!mbYoutubeUrl });
 
   // ① MusicBrainzが持っているURLをまず使う（APIコスト0。歌詞モードでは使わない）
-  const mbVideoId = lyrics ? null : extractYouTubeVideoId(mbYoutubeUrl);
+  const mbVideoId = mode !== "default" ? null : extractYouTubeVideoId(mbYoutubeUrl);
   if (mbVideoId) {
     const videos = [{
       videoId: mbVideoId,
@@ -3359,15 +3363,16 @@ async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
 
   // ② フォールバック: YouTube Data API で検索
   try {
-    debugLog("YouTube: Workerへ送信", { title, artist, mode: lyrics ? "lyrics" : "default", endpoint: `${WORKER_URL}youtube` });
+    debugLog("YouTube: Workerへ送信", { title, artist, mode, endpoint: `${WORKER_URL}youtube` });
     const ytT0 = Date.now();
     const res = await fetch(`${WORKER_URL}youtube`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, artist, mode: lyrics ? "lyrics" : "default" })
+      body: JSON.stringify({ title, artist, mode })
     });
     const ytDuration = Date.now() - ytT0;
     const json = await res.json();
+    if (my !== _ytSeq) return;
 
     debugLog("YouTube: Workerレスポンス受信", {
       http_status: res.status,
@@ -3385,12 +3390,13 @@ async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
       return;
     }
 
-    if (lyrics && json.mode !== "lyrics") {
-      showToast("歌詞付き検索を反映するには、Cloudflare の Worker の更新が必要です", "info");
+    if (mode !== "default" && json.mode !== mode) {
+      showToast("この検索を反映するには、Cloudflare の Worker の更新が必要です", "info");
     }
     _cacheSet("yt", title, artist + ytCacheKey, json.videos);
     renderYouTubeEmbed(content, json.videos, false);
   } catch (err) {
+    if (my !== _ytSeq) return;
     debugLog("YouTube: 例外発生", { message: err.message }, { status: "error" });
     renderYouTubeSearchError(content, title, artist, { error: "network_error", detail: err.message });
   }
@@ -3439,6 +3445,7 @@ function initYouTubeModeToggle() {
   if (!cb) return;
   cb.addEventListener("change", () => {
     ytLyricsMode = cb.checked;
+    ytPick = null;
     if (currentTrackInfo?.title) fetchAndShowYouTube(currentTrackInfo.title, currentTrackInfo.artist, _lastYtMbUrl);
   });
 }
@@ -3446,13 +3453,16 @@ function initYouTubeModeToggle() {
 // YouTube IFrame Player API をロード（1回だけ）
 let ytApiLoaded = false;
 let _ytApiFailed = false;
+const YT_WORDS = { karaoke: "カラオケ", utattemita: "歌ってみた", hiitemita: "弾いてみた" };
+let ytPick = null;              // { mode, title, artist }: 利用者が選んだ検索の種類
+let _ytSeq = 0;
 let ytLyricsMode = false;      // 「歌詞付きで探す」モード（検索ワードに日本語の「歌詞」を追加。保存はしない）
 let _lastYtMbUrl = null;       // 直近の MusicBrainz の YouTube URL（再取得用）
 
 /** YouTube 検索ページの URL（読み込めないとき、利用者が直接探せるように） */
 function ytSearchUrl() {
   const t = currentTrackInfo?.title || "", a = currentTrackInfo?.artist || "";
-  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${a} ${t}${ytLyricsMode ? " 歌詞" : " official music video"}`)}`;
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${a} ${t}${ytPick ? ` ${YT_WORDS[ytPick.mode]}` : ytLyricsMode ? " 歌詞" : " official music video"}`)}`;
 }
 
 function loadYouTubeAPI() {
@@ -3978,10 +3988,12 @@ function toggleArtSize(img) {
   }
 }
 
+// ジャケット画像として開く・保存を許可する配信元（サブドメインは配信元ごとに変わるため許容する）
+const ART_CDN = /^https:\/\/(([a-z0-9-]+\.)?(mzstatic\.com|scdn\.co|spotifycdn\.com|dzcdn\.net)|api\.deezer\.com|coverartarchive\.org|img\.youtube\.com|lh\d*\.googleusercontent\.com)\//;
+
 async function downloadArt(url, filename) {
   // アートワーク URL は信頼できる CDN ドメインのみ許可（オープンリダイレクト対策）
-  const ALLOWED_CDN = /^https:\/\/(is\d*\.mzstatic\.com|i\.scdn\.co|e-cdns-images\.dzcdn\.net|api\.deezer\.com|cdn-images\.dzcdn\.net|coverartarchive\.org|img\.youtube\.com|lh\d*\.googleusercontent\.com)\//;
-  if (!url || !ALLOWED_CDN.test(url)) {
+  if (!url || !ART_CDN.test(url)) {
     showToast('ダウンロードできないURLです', 'error');
     return;
   }
@@ -4018,8 +4030,7 @@ function copyArtUrl(url) {
 }
 
 function openArtNewTab(url) {
-  const ALLOWED_CDN = /^https:\/\/(is\d*\.mzstatic\.com|i\.scdn\.co|e-cdns-images\.dzcdn\.net|api\.deezer\.com|cdn-images\.dzcdn\.net|coverartarchive\.org|img\.youtube\.com|lh\d*\.googleusercontent\.com)\//;
-  if (!url || !ALLOWED_CDN.test(url)) {
+  if (!url || !ART_CDN.test(url)) {
     showToast('開けないURLです', 'error');
     return;
   }

@@ -4,7 +4,7 @@
 曲名・アーティストからのメタデータ取得を、ほかのツールから呼べるようにする。
 
 ## 範囲
-- 公開候補：`/musicbrainz`、`/versions`、`/cloud/ranking`
+- 公開候補：`/musicbrainz`、`/cloud/ranking`
 - 公開しない：音声認識（ACRCloud の利用枠）、`/youtube`（クォータ）、同期・履歴・Spotify 連携
 
 ## 認証と制限

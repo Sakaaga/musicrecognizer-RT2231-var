@@ -3,7 +3,7 @@
   "info": {
     "title": "Trackora Music Recognition API",
     "description": "Cloudflare Worker that proxies ACRCloud fingerprinting and enriches results with MusicBrainz, iTunes, YouTube, Wikipedia and Spotify metadata. Errors are returned as HTTP 200 with {\"success\": false, \"error\": \"<code>\"}.",
-    "version": "3.11.2",
+    "version": "3.12.0",
     "contact": {
       "url": "https://github.com/Sakaaga/musicrecognizer-RT2231-var"
     },
@@ -37,14 +37,6 @@
     }
   ],
   "paths": {
-    "/versions": {
-      "post": {
-        "tags": ["metadata"],
-        "summary": "List recordings that share a title (live, remix, instrumental, other artists)",
-        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["title", "artist"], "properties": { "title": { "type": "string" }, "artist": { "type": "string" }, "work_id": { "type": "string" } } } } } },
-        "responses": { "200": { "description": "Up to 30 versions" } }
-      }
-    },
     "/": {
       "post": {
         "tags": [

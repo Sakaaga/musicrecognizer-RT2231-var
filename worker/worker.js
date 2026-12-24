@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "3.11.2";
+const WORKER_VERSION = "3.12.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -120,10 +120,6 @@ async function handleRequest(request, env) {
     }
 
     // YouTube検索
-    if (url.pathname === "/versions") {
-      return handleVersions(request);
-    }
-
     if (url.pathname === "/youtube") {
       return handleYouTube(request, env);
     }
@@ -566,7 +562,6 @@ async function handleMusicBrainz(request) {
       const wr = rel.work.relations || [];
       const names = (types) => wr.filter(x => types.includes(x.type)).map(x => x.artist?.name).filter(Boolean);
       return {
-        id: rel.work.id,
         title: rel.work.title,
         type: rel.work.type,
         composers: names(["composer", "writer"]),
@@ -656,45 +651,6 @@ async function handleMusicBrainz(request) {
   }
 }
 
-/* ========= バージョン比較（POST /versions） =========
- * 同じ曲名の録音を検索して分類する。work_id があれば、その作品に紐付く録音に same_work を付ける。 */
-async function handleVersions(request) {
-  if (request.method !== "POST") return jsonError("method_not_allowed");
-  let body;
-  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
-  const { title, artist, work_id } = body;
-  if (!title || !artist) return jsonError("missing_params");
-  try {
-    const same = new Set();
-    if (/^[0-9a-f-]{36}$/i.test(work_id || "")) {
-      const work = await mbFetch(`${MB_BASE}/work/${work_id}?inc=recording-rels&fmt=json`);
-      (work.json?.relations || []).forEach(r => r.recording && same.add(r.recording.id));
-      if (!work.cached) await sleep(1100);   // MusicBrainz は 1 リクエスト/秒
-    }
-    const query = `recording:"${mbEscape(title)}"`;
-    const search = await mbFetch(`${MB_BASE}/recording?query=${encodeURIComponent(query)}&fmt=json&limit=100`);
-    if (!search.res.ok) return jsonError(`musicbrainz_http_${search.res.status}`);
-    const seen = new Set();
-    const versions = [];
-    for (const r of search.json?.recordings || []) {
-      const by = (r["artist-credit"] || []).map(a => a.name).join(", ");
-      const text = `${r.title} ${r.disambiguation || ""}`;
-      const kind = /live|ライブ/i.test(text) ? "ライブ"
-        : /remix|mix\)/i.test(text) ? "Remix"
-        : /instrumental|karaoke|カラオケ|off vocal/i.test(text) ? "インスト"
-        : by.toLowerCase().includes(String(artist).toLowerCase()) ? "本人" : "別アーティスト";
-      const key = `${kind}|${r.title}|${by}`.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      versions.push({ id: r.id, title: r.title, artist: by, kind, same_work: same.has(r.id) });
-    }
-    versions.sort((a, b) => b.same_work - a.same_work);
-    return new Response(JSON.stringify({ success: true, versions: versions.slice(0, 30) }), corsJson());
-  } catch (error) {
-    return jsonError("versions_error");
-  }
-}
-
 async function handleYouTube(request, env) {
   if (request.method !== "POST") {
     return jsonError("method_not_allowed");
@@ -719,10 +675,11 @@ async function handleYouTube(request, env) {
   const ytCallAt = Date.now();
   try {
     // mode="lyrics": 歌詞付き（リリックビデオ）を探す。それ以外は公式 MV
-    const isLyrics = mode === "lyrics";
+    const words = { lyrics: "歌詞", karaoke: "カラオケ", utattemita: "歌ってみた", hiitemita: "弾いてみた" };
+    const word = Object.hasOwn(words, mode) ? words[mode] : null;
     // 歌詞付き: 日本語の「歌詞」で検索し、日本語・日本の結果を優先する
-    const q = isLyrics ? `${artist} ${title} 歌詞` : `${artist} ${title} official music video`;
-    const langParams = isLyrics ? "relevanceLanguage=ja&regionCode=JP&" : "";
+    const q = `${artist} ${title} ${word || "official music video"}`;
+    const langParams = word ? "relevanceLanguage=ja&regionCode=JP&" : "";
     const searchUrl = `https://www.googleapis.com/youtube/v3/search?` +
       `part=snippet&type=video&maxResults=10&${langParams}` +
       `q=${encodeURIComponent(q)}&` +
@@ -796,7 +753,7 @@ async function handleYouTube(request, env) {
     return new Response(
       JSON.stringify({
         success: true,
-        mode: isLyrics ? "lyrics" : "default",
+        mode: word ? mode : "default",
         videos,
         _debug: { ...debugYt, upstream_response: { ...debugYt.upstream_response, video_ids: videos.map(v => v.videoId) } }
       }),
