@@ -786,7 +786,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v3.9.1** | **GitHub への push で Cloudflare の Worker を自動デプロイ**（Workers Builds）。`worker/wrangler.jsonc`（Worker 名・D1 `acrcloud-db` のバインディング・`keep_vars`）を追加し、`worker/README.md` に接続手順・設定の考え方を記載。Worker のコードの変更はなし。接続はダッシュボードの「設定 → ビルド」で行う。 |
 | **v3.10.0** | **YouTube の候補を 10 件のスクロールリストに**（Worker: `maxResults=10`、`videos.list` で埋め込み可否 `embeddable` を取得）。埋め込み不可の動画はタグ表示し、クリックで YouTube を開く。自動スキップも埋め込み不可を飛ばす。**歌詞付き検索は日本語の「歌詞」で検索**（英語の lyrics はやめ、`relevanceLanguage=ja` / `regionCode=JP`）。 |
 | **v3.10.1** | 説明の修正：「歌詞付きで探す」の画面の文言・コードコメントを実際の検索語（日本語の「歌詞」）に統一、API 説明の YouTube 候補数を 10 件に修正、歌詞付き検索と候補リストの解説を追加。 |
-| **v3.10.2** | リポジトリの移動（`Sakaaga/musicrecognizer-RT2231-var`）に合わせてリンクを差し替え。差別化案を [docs/differentiation.md](docs/differentiation.md) に追加。 |
+| **v3.10.2** | 差別化案を [docs/differentiation.md](docs/differentiation.md) に追加（GitHub のリンクは v3.3.3 で `Sakaaga` に更新済みであることを確認）。 |
 
 ---
 
