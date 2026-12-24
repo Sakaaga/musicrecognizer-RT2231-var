@@ -28,7 +28,7 @@ window.addEventListener('unhandledrejection', function(e) {
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
 // spotify-callback.html がポップアップオープナーとして参照するため window に公開
 window.WORKER_URL = WORKER_URL;
-const APP_VERSION = "3.12.0";
+const APP_VERSION = "3.13.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -3319,8 +3319,8 @@ function extractYouTubeVideoId(url) {
 // MusicBrainzのURLかAPIどちらかからvideo IDを取得して埋め込みを表示
 async function fetchAndShowYouTube(title, artist, mbYoutubeUrl) {
   // カラオケなどを選んでいる間は、自動の再取得でも選んだ種類を保つ
-  if (ytPick) ({ title, artist } = ytPick);
-  const mode = ytPick?.mode || (ytLyricsMode ? "lyrics" : "default");
+  if (ytMode && ytNames) ({ title, artist } = ytNames);
+  const mode = ytMode || "default";
   const my = ++_ytSeq;   // 後から始めた検索があれば、古い結果は描画しない
   const section = document.getElementById("youtubeSection");
   const content = document.getElementById("youtubeContent");
@@ -3439,30 +3439,29 @@ function renderYouTubeSearchError(content, title, artist, json) {
   });
 }
 
-/** 「歌詞付きで探す」チェックボックスの初期化 */
+/** 検索の種類のチェックリスト（1つだけ選べる）の初期化 */
 function initYouTubeModeToggle() {
-  const cb = document.getElementById("ytLyricsMode");
-  if (!cb) return;
-  cb.addEventListener("change", () => {
-    ytLyricsMode = cb.checked;
-    ytPick = null;
+  const boxes = document.querySelectorAll("input.yt-mode");
+  boxes.forEach(cb => cb.addEventListener("change", () => {
+    boxes.forEach(other => { if (other !== cb) other.checked = false; });
+    ytMode = cb.checked ? cb.dataset.mode : "";
     if (currentTrackInfo?.title) fetchAndShowYouTube(currentTrackInfo.title, currentTrackInfo.artist, _lastYtMbUrl);
-  });
+  }));
 }
 
 // YouTube IFrame Player API をロード（1回だけ）
 let ytApiLoaded = false;
 let _ytApiFailed = false;
-const YT_WORDS = { karaoke: "カラオケ", utattemita: "歌ってみた", hiitemita: "弾いてみた" };
-let ytPick = null;              // { mode, title, artist }: 利用者が選んだ検索の種類
+const YT_WORDS = { lyrics: "歌詞", karaoke: "カラオケ", utattemita: "歌ってみた", hiitemita: "弾いてみた" };
+let ytMode = "";               // 選択中の検索の種類（"" は公式MV。保存はしない）
+let ytNames = null;            // 日本語表記が分かる場合の曲名・アーティスト名（features.js が設定）
 let _ytSeq = 0;
-let ytLyricsMode = false;      // 「歌詞付きで探す」モード（検索ワードに日本語の「歌詞」を追加。保存はしない）
 let _lastYtMbUrl = null;       // 直近の MusicBrainz の YouTube URL（再取得用）
 
 /** YouTube 検索ページの URL（読み込めないとき、利用者が直接探せるように） */
 function ytSearchUrl() {
   const t = currentTrackInfo?.title || "", a = currentTrackInfo?.artist || "";
-  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${a} ${t}${ytPick ? ` ${YT_WORDS[ytPick.mode]}` : ytLyricsMode ? " 歌詞" : " official music video"}`)}`;
+  return `https://www.youtube.com/results?search_query=${encodeURIComponent(`${a} ${t}${ytMode ? ` ${YT_WORDS[ytMode]}` : " official music video"}`)}`;
 }
 
 function loadYouTubeAPI() {
@@ -3583,7 +3582,7 @@ function tryNextVideo(videos, failedIndex, lastErrorCode) {
     const actions = [];
     if (first) actions.push({ label: "▶ YouTube で開く", href: `https://www.youtube.com/watch?v=${encodeURIComponent(first)}` });
     actions.push({ label: "🔎 YouTube で検索", href: ytSearchUrl() });
-    if (!ytLyricsMode) {
+    if (ytMode !== "lyrics") {
       actions.push({ label: "🎤 歌詞付きで探す", onClick: () => {
         const cb = document.getElementById("ytLyricsMode");
         if (cb) { cb.checked = true; cb.dispatchEvent(new Event("change")); }

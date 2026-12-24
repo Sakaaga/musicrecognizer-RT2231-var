@@ -3170,7 +3170,9 @@ body[data-lang="en"] [data-lang-section="ja"] { display: none; }
 body.dark .user-error { border-color: #4a1a1a; }
 @media (max-width: 680px) { .user-error-area { padding: 0 20px; } }
 
-.yt-mode-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: -6px 0 12px; font-size: 13px; }
+.yt-mode-bar { display: flex; flex-direction: column; gap: 8px; margin: -6px 0 12px; font-size: 13px; }
+.yt-mode-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; }
+.yt-mode-row .yt-mode-toggle { min-width: 11.5em; }
 .yt-mode-toggle { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--txt-secondary); cursor: pointer; }
 .yt-mode-toggle input { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
 .yt-mode-hint { font-size: 12px; color: var(--txt-muted); }

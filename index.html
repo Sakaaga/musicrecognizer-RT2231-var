@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "3.12.0"
+      "softwareVersion": "3.13.0"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v3.12.0</span>
+        <span class="version-badge">v3.13.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -243,10 +243,24 @@
 
       <section id="youtubeSection" style="display:none;">
         <h3>🎬 YouTube</h3>
-        <!-- 歌詞付きモード: 検索ワードに日本語の「歌詞」を追加（自動再生はしません） -->
+        <!-- 検索の種類。1つだけ選べる。すべて外すと公式MV（自動再生はしません） -->
         <div class="yt-mode-bar">
-          <label class="yt-mode-toggle"><input type="checkbox" id="ytLyricsMode" /> 🎤 歌詞付きで探す</label>
-          <span class="yt-mode-hint">日本語の「歌詞」を付けて検索します</span>
+          <div class="yt-mode-row">
+            <label class="yt-mode-toggle"><input type="checkbox" class="yt-mode" id="ytLyricsMode" data-mode="lyrics" /> 🎤 歌詞付きで探す</label>
+            <span class="yt-mode-hint">日本語の「歌詞」を付けて検索します</span>
+          </div>
+          <div class="yt-mode-row">
+            <label class="yt-mode-toggle"><input type="checkbox" class="yt-mode" id="ytKaraokeMode" data-mode="karaoke" /> 🎙 カラオケを探す</label>
+            <span class="yt-mode-hint">日本語の「カラオケ」を付けて検索します</span>
+          </div>
+          <div class="yt-mode-row">
+            <label class="yt-mode-toggle"><input type="checkbox" class="yt-mode" id="ytUtattemitaMode" data-mode="utattemita" /> 🗣 歌ってみたを探す</label>
+            <span class="yt-mode-hint">日本語の「歌ってみた」を付けて検索します</span>
+          </div>
+          <div class="yt-mode-row">
+            <label class="yt-mode-toggle"><input type="checkbox" class="yt-mode" id="ytHiitemitaMode" data-mode="hiitemita" /> 🎸 弾いてみたを探す</label>
+            <span class="yt-mode-hint">日本語の「弾いてみた」を付けて検索します</span>
+          </div>
         </div>
         <div id="youtubeContent"></div>
       </section>

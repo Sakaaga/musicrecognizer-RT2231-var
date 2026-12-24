@@ -1,5 +1,5 @@
 /* Trackora 追加機能（v3.11.0〜）（仕様: docs/spec-v3.11.0.md）
- * クレジット生成 / 日本語表記 / 歌う・弾くの埋め込み検索 / 同期スイッチ / 再試行ガイド
+ * クレジット生成 / 日本語表記 / 同期スイッチ / 再試行ガイド
  * 文字列は textContent で入れる（外部データを HTML として解釈しない） */
 const TF = (() => {
   const SYNC_KEY = "cloud_sync_enabled";
@@ -20,7 +20,7 @@ const TF = (() => {
     return e;
   }
   const panel = () => document.getElementById("tfPanel");
-  const clear = () => { seq++; ytPick = null; panel()?.replaceChildren(); };
+  const clear = () => { seq++; ytNames = null; panel()?.replaceChildren(); };
 
   /* 選択中の曲のパネルを作る */
   async function onTrack(m, artist, itunesP, mbP) {
@@ -34,7 +34,6 @@ const TF = (() => {
 
     const card = el("div", "", "card tf-card");
     const jaLine = el("div", "", "tf-ja");
-    const links = el("div", "", "tf-row");
     const credit = el("textarea", "", "tf-credit");
     credit.readOnly = true;
     credit.rows = 6;
@@ -43,6 +42,7 @@ const TF = (() => {
     const name = () => ({ title: ja.title || t.title, artist: ja.artist || t.artist });
     function render() {
       const n = name();
+      ytNames = n;   // カラオケなどの検索に日本語表記を使う
       jaLine.textContent = (ja.title || ja.artist) ? `🇯🇵 ${n.title} / ${n.artist}（${ja.src}）` : "";
       const uniq = key => [...new Set((mb?.works || []).flatMap(w => w[key] || []))].join("、");
       credit.value = [
@@ -55,29 +55,19 @@ const TF = (() => {
     const copy = el("button", "📋 クレジットをコピー", "secondary small");
     copy.onclick = () => navigator.clipboard.writeText(credit.value)
       .then(() => showToast("コピーしました", "success"), () => showToast("コピーできませんでした", "error"));
-    // 同じ YouTube プレーヤーに、選んだ種類の候補を表示する
-    [["", "公式MV"], ...Object.entries(YT_WORDS)].forEach(([mode, word]) => {
-      const b = el("button", word, "secondary small");
-      b.onclick = () => {
-        const n = name();
-        ytPick = mode ? { mode, title: n.title, artist: n.artist } : null;
-        fetchAndShowYouTube(t.title, t.artist, mode ? null : mb?.youtube_url);
-        document.getElementById("youtubeSection")?.scrollIntoView({ behavior: "smooth" });
-      };
-      links.append(b);
-    });
-
     // クレジットは常に閉じた状態で表示する
     const details = el("details", "", "tf-details");
     details.append(el("summary", "📝 クレジット"), credit, copy,
       el("p", "概要欄用の下書きです。曲の利用許諾にはなりません。", "tf-note"));
-    card.append(jaLine, el("h4", "🎤 YouTube で歌う・弾く"), links, details);
+    card.append(jaLine, details);
     box.append(card);
     render();
 
     const [it] = await Promise.all([itunesP, mbP]);
     if (my !== seq) return;
     mb = _cacheGet("mb", t.title, t.artist);
+    // MusicBrainz に情報がない曲でも、YouTube 欄とチェックリストを表示する
+    if (!mb) fetchAndShowYouTube(t.title, t.artist, null);
     // Apple Music の日本語表記は、長さがほぼ同じ場合だけ採用（別の曲の取り違えを避ける）
     if (!ja.title && it && JA.test(`${it.trackName}${it.artistName}`) &&
         m.duration_ms && it.durationMs && Math.abs(m.duration_ms - it.durationMs) <= 3000) {
