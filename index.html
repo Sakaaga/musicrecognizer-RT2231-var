@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "4.0.0"
+      "softwareVersion": "4.0.1"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v4.0.0</span>
+        <span class="version-badge">v4.0.1</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -361,8 +361,6 @@
         <p class="tf-note">履歴はこの端末に保存します。判定する音声は認識のためサーバー（ACRCloud）へ送ります。</p>
         <label class="tf-note"><input type="checkbox" id="tfSync" /> クラウド同期を使う（任意。オンにすると認識した曲を保存し、別の端末でも復元できます）</label>
           <button id="cloudSyncBtn" class="secondary small cloud-restore-btn" onclick="openCloudSyncModal()">☁️ クラウド同期</button>
-        <button class="theme-toggle" onclick="toggleTheme()" title="テーマ切り替え (D)">🌙</button>
-        <button class="shortcut-fab" onclick="openShortcutPanel()" title="キーボードショートカット (?)">⌨️</button>
       </section>
 
       <section data-tab="settings" id="debugSection">
@@ -546,6 +544,12 @@
 
     <!-- テーマ切り替えボタン -->
     
+
+    <!-- テーマ切り替え・ショートカット一覧（どのタブでも常に表示） -->
+    <div class="fab-group">
+      <button class="theme-toggle" onclick="toggleTheme()" title="テーマ切り替え (D)" aria-label="テーマ切り替え">🌙</button>
+      <button class="shortcut-fab" onclick="openShortcutPanel()" title="キーボードショートカット (?)" aria-label="キーボードショートカット">⌨️</button>
+    </div>
 
     <script src="./features.js" defer></script>
     <script src="./main.js" defer></script>

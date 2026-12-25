@@ -3232,4 +3232,7 @@ body[data-tab="recognize"] section:not([data-tab="recognize"]),
 body[data-tab="library"] section:not([data-tab="library"]),
 body[data-tab="setlist"] section:not([data-tab="setlist"]),
 body[data-tab="settings"] section:not([data-tab="settings"]) { display: none !important; }
-section[data-tab="settings"] .theme-toggle, section[data-tab="settings"] .shortcut-fab { display: inline-flex; margin: 8px 8px 0 0; }
+/* タブの固定表示のため .container は overflow: visible。角丸は両端の子要素にも付ける */
+.container > :first-child { border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
+.container > :last-child { border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
+@media (max-width: 680px) { .container > :first-child, .container > :last-child { border-radius: 0; } }
