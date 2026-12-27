@@ -1,6 +1,9 @@
 {
   "rewrites": [
-    { "source": "/app", "destination": "/app.html" },
+    {
+      "source": "/app",
+      "destination": "/app.html"
+    },
     {
       "source": "/",
       "destination": "/index.html"
@@ -120,6 +123,10 @@
         {
           "key": "Permissions-Policy",
           "value": "microphone=(self), camera=(), geolocation=(), payment=(), usb=()"
+        },
+        {
+          "key": "Content-Security-Policy",
+          "value": "object-src 'none'; base-uri 'self'; frame-ancestors 'self'; form-action 'self'"
         }
       ]
     },

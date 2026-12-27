@@ -8,7 +8,7 @@
 
 ## 対象
 
-- フロントエンド（`index.html` / `main.js` など）と、Cloudflare Worker（`worker/worker.js`）
+- フロントエンド（`index.html` / `app.html` / `main.js` など）と、Cloudflare Worker（`worker/worker.js`）
 - API キーは Worker の環境変数（シークレット）にあり、リポジトリには含まれません
 
 ## 対応方針

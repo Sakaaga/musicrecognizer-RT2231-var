@@ -26,7 +26,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
 /* ========= 設定 ========= */
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
-const APP_VERSION = "4.2.3";
+const APP_VERSION = "4.2.4";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -113,6 +113,8 @@ function initIndexedDB() {
     openReq.onsuccess = e => {
       
       db = e.target.result;
+      // 準備前に認識した曲を保存する（同意後にここへ来る）
+      (window._pendingHistory || []).splice(0).forEach(item => { addHistory(item); syncToCloud({ ...item, album: "", genre: "", isrc: "" }); });
       loadHistory();
     };
 
@@ -810,7 +812,7 @@ async function send(file, startSec = 0) {
   if (!list) {
     
     debugLog('ACRCloud: 認識失敗', { acr_status: json?.acr?.status, raw_acr: json?.acr }, { status: 'warn' });
-    resultArea.innerHTML = `<div class="card">認識できませんでした</div>`;
+    resultArea.innerHTML = `<div class="card">${json?.error === "rate_limited" ? "利用回数の上限に達しました。時間をおいて試してください" : "認識できませんでした"}</div>`;
     // 1001 = 該当なし。利用上限などのエラーでは再試行を勧めない
     if (json?.acr?.status?.code === 1001) TF.onFail(file);
     return;
@@ -1051,6 +1053,7 @@ function activateCandidate(m, artist, conf, cardDiv) {
   };
 
   // 履歴
+  if (!db) (window._pendingHistory ||= []).push({ title: m.title, artist, confidence: conf, time: Date.now(), spotifyId: m.external_metadata?.spotify?.track?.id || "" });
   if (db) {
     try {
       addHistory({ title: m.title, artist, confidence: conf, time: Date.now(), spotifyId: m.external_metadata?.spotify?.track?.id || "" });

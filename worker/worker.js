@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.2.3";
+const WORKER_VERSION = "4.2.4";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -79,14 +79,72 @@ const WORKER_VERSION = "4.2.3";
  */
 const UA = `Trackora/${WORKER_VERSION} (https://github.com/Sakaaga)`;
 
+/* ========= 不正利用対策（v4.2.4） ========= */
+// ブラウザから呼べるサイト。Origin がないリクエスト（curl や MCP など）は回数制限だけを適用する
+const ALLOWED_ORIGIN = /^(https:\/\/trackora\.sakaaga\.cc|https:\/\/musicrecognizer-rt2231-var[a-z0-9-]*\.vercel\.app|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
+const MAX_AUDIO_BYTES = 1_000_000;   // 画面側の送信上限（900KB）に余裕を加えた値
+// パスごとの上限 [1分, 1日]。同じ IP アドレス単位
+const LIMITS = { "/": [40, 400], "/youtube": [20, 100], "/cloud/sync": [60, 1000] };
+
+/** D1 に回数を記録し、上限を超えたら true。IP はそのまま保存せずハッシュにする。D1 が使えない場合は制限しない */
+async function isRateLimited(request, env, path) {
+  const limit = LIMITS[path];
+  const ip = request.headers.get("CF-Connecting-IP");
+  if (!limit || !ip || !env.DB) return false;
+  try {
+    const now = new Date().toISOString();
+    const salt = `${env.ACR_ACCESS_SECRET || ""}|${now.slice(0, 10)}`;
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${salt}|${ip}`));
+    const who = [...new Uint8Array(digest).slice(0, 12)].map(b => b.toString(16).padStart(2, "0")).join("");
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS rate_limit (k TEXT PRIMARY KEY, n INTEGER NOT NULL, expires INTEGER NOT NULL)").run();
+    const windows = [[now.slice(0, 16), limit[0], 120], [now.slice(0, 10), limit[1], 172800]];
+    for (const [slot, max, ttl] of windows) {
+      const row = await env.DB.prepare("INSERT INTO rate_limit (k, n, expires) VALUES (?, 1, ?) ON CONFLICT(k) DO UPDATE SET n = n + 1 RETURNING n")
+        .bind(`${who}|${path}|${slot}`, Math.floor(Date.now() / 1000) + ttl).first();
+      if (row && row.n > max) return true;
+    }
+    // 期限切れの行は、ときどきまとめて消す
+    if (Math.random() < 0.02) await env.DB.prepare("DELETE FROM rate_limit WHERE expires < ?").bind(Math.floor(Date.now() / 1000)).run();
+  } catch {
+    return false;
+  }
+  return false;
+}
+
+/** 応答から内部情報（_debug / detail）を除く。調査時はダッシュボードの変数 DEBUG_RESPONSES=1 で残せる */
+async function hideInternals(response, env) {
+  if (env.DEBUG_RESPONSES === "1" || !(response.headers.get("Content-Type") || "").includes("application/json")) return response;
+  const body = await response.clone().json().catch(() => null);
+  if (!body || (!("_debug" in body) && !("detail" in body))) return response;
+  delete body._debug;
+  delete body.detail;
+  return new Response(JSON.stringify(body), { status: response.status, headers: response.headers });
+}
+
+/** 実行前の検査。拒否する場合は応答を返す */
+async function guard(request, env) {
+  if (request.method === "OPTIONS") return null;
+  const path = new URL(request.url).pathname;
+  const origin = request.headers.get("Origin");
+  if (origin && !ALLOWED_ORIGIN.test(origin)) return jsonError("origin_not_allowed");
+  if (request.method !== "POST") return null;
+  // 認識の失敗は画面とセットリストが解釈できる ACRCloud の形で返す
+  const reject = (error, code) => path === "/"
+    ? new Response(JSON.stringify({ success: false, error, acr: { status: { code, msg: error } } }), corsJson())
+    : jsonError(error);
+  if (path === "/" && Number(request.headers.get("Content-Length") || 0) > MAX_AUDIO_BYTES) return reject("file_too_large", 2004);
+  if (await isRateLimited(request, env, path)) return reject("rate_limited", 3003);
+  return null;
+}
+
 export default {
   async fetch(request, env) {
     try {
-      return await handleRequest(request, env);
+      return (await guard(request, env)) || (await hideInternals(await handleRequest(request, env), env));
     } catch (err) {
       // 未処理の例外を握りつぶすと CORS ヘッダーが付かず、ブラウザでは「Failed to fetch」になる
       return new Response(
-        JSON.stringify({ success: false, error: "internal_error", detail: String(err?.message ?? err) }),
+        JSON.stringify({ success: false, error: "internal_error" }),
         corsJson()
       );
     }
@@ -901,6 +959,12 @@ async function handleCloudSync(request, env) {
   const { user_id, title, artist, confidence, recognized_at, album, genre, isrc } = body;
   if (!user_id || !title || !artist) return jsonError("missing_params");
 
+  // 型と長さを確認し、想定外の大きなデータを保存しない
+  const short = v => v == null || (typeof v === "string" && v.length <= 300);
+  if (typeof user_id !== "string" || !/^[0-9a-f-]{36}$/i.test(user_id) ||
+      ![title, artist, album, genre, isrc, recognized_at].every(short) ||
+      (confidence != null && !(Number(confidence) >= 0 && Number(confidence) <= 100))) return jsonError("invalid_params");
+
   try {
     await d1Init(env);
     const result = await env.DB.prepare(
@@ -918,7 +982,7 @@ async function handleCloudSync(request, env) {
       corsJson()
     );
   } catch (err) {
-    return new Response(JSON.stringify({ success: false, error: err.message }), corsJson());
+    return new Response(JSON.stringify({ success: false, error: "d1_insert_failed" }), corsJson());
   }
 }
 
