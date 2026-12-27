@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.2.0";
+const WORKER_VERSION = "4.2.1";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
