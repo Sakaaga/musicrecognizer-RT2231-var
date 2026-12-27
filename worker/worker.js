@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.1.0";
+const WORKER_VERSION = "4.2.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -144,6 +144,10 @@ async function handleRequest(request, env) {
     if (url.pathname === "/cloud/history") {
       return handleCloudHistory(request, env);
     }
+    if (url.pathname === "/cloud/delete") {
+      return handleCloudDelete(request, env);
+    }
+
     if (url.pathname === "/cloud/ranking/user") {
       return handleCloudUserRanking(request, env);
     }
@@ -919,6 +923,23 @@ async function handleCloudSync(request, env) {
 }
 
 /* ========= POST /cloud/history ========= */
+/* POST /cloud/delete { user_id }: その同期 ID の履歴をすべて削除する */
+async function handleCloudDelete(request, env) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  if (!env.DB) return jsonError("d1_not_bound");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+  const id = body?.user_id;
+  if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return jsonError("invalid_user_id");
+  try {
+    await d1Init(env);
+    const result = await env.DB.prepare("DELETE FROM music_history WHERE user_id = ?").bind(id).run();
+    return new Response(JSON.stringify({ success: true, deleted: result.meta?.changes ?? 0 }), corsJson());
+  } catch {
+    return jsonError("d1_delete_failed");
+  }
+}
+
 /**
  * 指定 user_id の認識履歴を D1 から取得する（別端末での復元用）。
  * body: { user_id, limit? }   limit は 1〜500（既定 200）

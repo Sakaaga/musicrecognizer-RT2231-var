@@ -23,3 +23,5 @@ figcaption { color: var(--sub); font-size: 12px; margin-top: 8px; }
 .after { padding-left: 20px; }
 .foot button { font: inherit; background: none; color: inherit; border: 1px solid var(--sub); border-radius: 8px; cursor: pointer; }
 @media (max-width: 700px) { .hero, .steps { grid-template-columns: 1fr; } }
+.doc-title { font-size: 2rem; }
+main.wrap li { color: var(--sub); }

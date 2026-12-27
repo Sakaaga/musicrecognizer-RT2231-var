@@ -15,4 +15,10 @@
     <changefreq>yearly</changefreq>
     <priority>0.3</priority>
   </url>
+  <url>
+    <loc>https://trackora.sakaaga.cc/terms.html</loc>
+  </url>
+  <url>
+    <loc>https://trackora.sakaaga.cc/privacy.html</loc>
+  </url>
 </urlset>

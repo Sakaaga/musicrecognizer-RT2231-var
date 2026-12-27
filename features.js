@@ -95,7 +95,29 @@ const TF = (() => {
     box.append(card);
   }
 
+  /* クラウドに保存した履歴を削除する（端末内の履歴は残す） */
+  async function deleteCloud(btn) {
+    const id = localStorage.getItem("cloud_user_id");
+    if (!id) return showToast("クラウドに保存した履歴はありません", "info");
+    if (!confirm("この同期 ID でクラウドに保存した履歴をすべて削除し、同期をオフにします。元に戻せません。よろしいですか？")) return;
+    btn.disabled = true;
+    setCloud(false);   // 削除中や削除後に再び保存されないようにする
+    try {
+      const res = await fetch(`${WORKER_URL}cloud/delete`, {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ user_id: id })
+      });
+      const json = await res.json();
+      if (!json.success) throw new Error(json.error);
+      showToast(`クラウドの履歴を削除しました（${json.deleted} 件）`, "success");
+    } catch {
+      showToast("削除できませんでした。時間をおいて試してください", "error");
+    }
+    btn.disabled = false;
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    const del = document.getElementById("cloudDeleteBtn");
+    if (del) del.onclick = () => deleteCloud(del);
     const cb = document.getElementById("tfSync");
     if (!cb) return;
     cb.checked = cloudOn();

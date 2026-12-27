@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "4.1.0"
+      "softwareVersion": "4.2.0"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v4.1.0</span>
+        <span class="version-badge">v4.2.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -360,7 +360,8 @@
         <h3>⚙️ 設定</h3>
         <p class="tf-note">履歴はこの端末に保存します。判定する音声は認識のためサーバー（ACRCloud）へ送ります。</p>
         <label class="tf-note"><input type="checkbox" id="tfSync" /> クラウド同期を使う（任意。オンにすると認識した曲を保存し、別の端末でも復元できます）</label>
-          <button id="cloudSyncBtn" class="secondary small cloud-restore-btn" onclick="openCloudSyncModal()">☁️ クラウド同期</button>
+          <button id="cloudDeleteBtn" class="secondary small">🗑 クラウドの履歴を削除</button>
+        <button id="cloudSyncBtn" class="secondary small cloud-restore-btn" onclick="openCloudSyncModal()">☁️ クラウド同期</button>
       </section>
 
       <section data-tab="settings" id="debugSection">
@@ -390,7 +391,9 @@
       <footer class="site-footer">
         <span>© 2026 Sakaaga</span>
         <span class="site-footer-links">
-          <a href="./cookie-policy.html#ja">クッキーポリシー</a>
+          <a href="./terms.html">利用規約</a>
+      <a href="./privacy.html">プライバシーポリシー</a>
+      <a href="./cookie-policy.html#ja">クッキーポリシー</a>
           <a href="./cookie-policy.html#en">Cookie Policy</a>
           <!-- cky-banner-element: CookieYes がこの要素のクリックで同意設定を開く -->
           <button type="button" class="secondary small cky-banner-element">クッキー設定</button>
