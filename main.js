@@ -26,7 +26,7 @@ window.addEventListener('unhandledrejection', function(e) {
 
 /* ========= 設定 ========= */
 const WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
-const APP_VERSION = "4.2.2";
+const APP_VERSION = "4.2.3";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
