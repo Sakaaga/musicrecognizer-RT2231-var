@@ -2,7 +2,7 @@
   "name": "Trackora",
   "short_name": "Trackora",
   "description": "ブラウザだけで完結する楽曲識別アプリ。音声ファイルをアップロードするか、マイクで録音するだけで曲を特定。",
-  "start_url": "/",
+  "start_url": "/app",
   "display": "standalone",
   "orientation": "portrait-primary",
   "background_color": "#12131a",

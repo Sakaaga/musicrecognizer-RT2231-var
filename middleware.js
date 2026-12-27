@@ -69,7 +69,7 @@ Vercel (frontend) + Cloudflare Workers (API proxy) + Cloudflare D1
 
 ## Links
 
-- **App**: https://trackora.sakaaga.cc/
+- **App**: https://trackora.sakaaga.cc/app
 - **Cookie Policy**: https://trackora.sakaaga.cc/cookie-policy.html
 - **Source**: https://github.com/Sakaaga/musicrecognizer-RT2231-var
 - **API**: https://acrcloud.shirokuma0822.workers.dev/

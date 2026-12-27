@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="ja">
+  <head>
+    <!-- Google Consent Mode v2 — デフォルト設定（GTM より前に必須）。
+         CookieYes（GTM テンプレート）が同意に応じて update を送る -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('consent', 'default', {
+        'ad_storage':         'denied',
+        'analytics_storage':  'denied',
+        'ad_user_data':       'denied',
+        'ad_personalization': 'denied',
+        'wait_for_update':    500
+      });
+    </script>
+    <!-- Google Tag Manager (GTM-N3LSJNGV) -->
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-N3LSJNGV"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+      // GTM 起動イベント。これがないと「All Pages / Page View（gtm.js）」トリガーが発火せず GA4 が動かない
+      dataLayer.push({'gtm.start': new Date().getTime(), event: 'gtm.js'});
+    </script>
+    <!-- Google Tag Manager (GTM-MVMC632T) -->
+    <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-MVMC632T"></script>
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){dataLayer.push(arguments);}
+      gtag('js', new Date());
+    </script>
+    <!-- End Google Tag Manager -->
+    <meta charset="UTF-8" />
+    <title>Trackora</title>
+    <meta name="description" content="ブラウザだけで完結する楽曲識別アプリ。音声ファイルをアップロードするか、マイクで録音するだけで曲名・アーティストを即座に特定します。" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- 正規URL（旧 vercel.app URLからの重複扱いを防ぐ） -->
+    <link rel="canonical" href="https://trackora.sakaaga.cc/app" />
+    <!-- ARD: エージェント向け機能マニフェスト -->
+    <link rel="ai-catalog" href="/.well-known/ai-catalog.json" />
+
+    <!-- OGP -->
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Trackora — 音楽認識ツール" />
+    <meta property="og:description" content="ブラウザだけで完結する楽曲識別アプリ。音声ファイルをアップロードするか、マイクで録音するだけで曲名・アーティストを即座に特定します。" />
+    <meta property="og:url" content="https://trackora.sakaaga.cc/" />
+    <meta property="og:site_name" content="Trackora" />
+    <meta property="og:image" content="https://trackora.sakaaga.cc/favicon.png" />
+    <meta property="og:image:width" content="1024" />
+    <meta property="og:image:height" content="1024" />
+    <meta property="og:locale" content="ja_JP" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="Trackora — 音楽認識ツール" />
+    <meta name="twitter:description" content="ブラウザだけで完結する楽曲識別アプリ。音声ファイルをアップロードするか、マイクで録音するだけで曲名・アーティストを即座に特定します。" />
+    <meta name="twitter:image" content="https://trackora.sakaaga.cc/favicon.png" />
+
+    <link rel="icon" type="image/webp" href="./favicon.webp" />
+    <link rel="icon" type="image/png" href="./favicon.png" />
+    <link rel="shortcut icon" href="./favicon.webp" />
+    <link rel="apple-touch-icon" href="./favicon.png" />
+    <link rel="manifest" href="/manifest.json" />
+    <meta name="theme-color" content="#4f46e5" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Trackora" />
+    <!-- パフォーマンス: preconnect で外部ドメインの DNS/TLS を先行解決 -->
+    <link rel="preconnect" href="https://acrcloud.shirokuma0822.workers.dev" crossorigin />
+    <link rel="preconnect" href="https://www.googletagmanager.com" />
+    <link rel="preconnect" href="https://open.spotify.com" crossorigin />
+    <link rel="preconnect" href="https://trackora.instatus.com" crossorigin />
+    <link rel="dns-prefetch" href="https://musicbrainz.org" />
+    <link rel="dns-prefetch" href="https://itunes.apple.com" />
+    <link rel="dns-prefetch" href="https://www.youtube.com" />
+    <!-- style.css を preload して FCP を改善 -->
+    <link rel="preload" href="./style.css" as="style" />
+    <link rel="stylesheet" href="./style.css" />
+    <script>
+      window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+    </script>
+    <script defer src="/_vercel/insights/script.js"></script>
+    <script>
+      window.si = window.si || function () { (window.siq = window.siq || []).push(arguments); };
+    </script>
+    <script defer src="/_vercel/speed-insights/script.js"></script>
+
+    <!-- JSON-LD 構造化データ -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "Trackora",
+      "alternateName": "Trackora",
+      "description": "ブラウザだけで完結する楽曲識別 Web アプリ。音声ファイルのアップロードまたはマイク録音で曲名・アーティストを即座に特定します。",
+      "url": "https://trackora.sakaaga.cc/",
+      "applicationCategory": "MusicApplication",
+      "operatingSystem": "All",
+      "browserRequirements": "Requires a modern browser with Web Audio API support",
+      "inLanguage": "ja",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "JPY"
+      },
+      "featureList": [
+        "Music recognition via ACRCloud fingerprinting",
+        "MusicBrainz metadata (ISRC, genres, composers)",
+        "YouTube MV embedded player",
+        "Spotify embed player and playlist integration",
+        "iTunes 30-second preview",
+        "Wikipedia artist summary",
+        "Cloud sync across devices via Cloudflare D1",
+        "Offline support via Service Worker",
+        "Recognition history with statistics dashboard",
+        "Dark mode and keyboard shortcuts"
+      ],
+      "author": {
+        "@type": "Person",
+        "name": "Sakaaga"
+      },
+      "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
+      "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
+      "softwareVersion": "4.1.0"
+    }
+    </script>
+  </head>
+
+  <body data-tab="recognize">
+    <!-- Google Tag Manager (noscript) -->
+    <noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-N3LSJNGV"
+    height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+    <!-- End Google Tag Manager (noscript) -->
+
+    <div class="container">
+      <h1>
+        🎵 Trackora
+        <span class="version-badge">v4.1.0</span>
+        <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
+          <iframe
+            src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
+            width="230" height="61" frameborder="0" scrolling="no"
+            style="border:none;" title="Trackora Status" loading="lazy">
+          </iframe>
+        </a>
+      </h1>
+
+      <!-- ユーザー向けエラー通知（showUserError が描画。次の行動へのリンク付き） -->
+      <div id="userErrorArea" class="user-error-area" aria-live="polite"></div>
+
+      <nav class="app-tabs" aria-label="画面の切り替え">
+        <button type="button" class="app-tab" data-go="recognize">🎵 認識</button>
+        <button type="button" class="app-tab" data-go="library">🗂 ライブラリ</button>
+        <button type="button" class="app-tab" data-go="setlist">📜 セットリスト</button>
+        <button type="button" class="app-tab" data-go="settings">⚙️ 設定</button>
+      </nav>
+
+      <section data-tab="recognize">
+        <h3>📁 ファイル判定</h3>
+        <!-- ドロップゾーン＋ファイル選択を統合 -->
+        <label id="dropZone" for="fileInput">
+          <span class="drop-icon">🎵</span>
+          <span class="drop-main">ここにファイルをドロップ</span>
+          <span class="drop-sub">または <span class="drop-link">クリックして選択</span></span>
+          <span class="drop-hint">音声・動画ファイル対応</span>
+          <input type="file" id="fileInput" accept="audio/*,video/*" />
+        </label>
+        <div id="selectedFileInfo" class="selected-file-info" style="display:none;"></div>
+        <button id="fileSend">判定</button>
+        <!-- ビジュアルフィンガープリント -->
+        <div id="fingerprintSection" class="fp-section" style="display:none;">
+          <div class="fp-header">
+            <span class="fp-title">🔬 音声フィンガープリント <span class="fp-hint">— ACRCloudへ送信する音声の周波数分析</span></span>
+            <span class="fp-meta" id="fpMeta"></span>
+          </div>
+          <!-- スペクトログラム本体 -->
+          <div class="fp-body">
+            <!-- 周波数帯ラベル（左側） -->
+            <div class="fp-freq-labels" id="fpFreqLabels"></div>
+            <!-- Canvas + ホバーオーバーレイ -->
+            <div class="fp-canvas-wrap" id="fpCanvasWrap">
+              <canvas id="fingerprintCanvas" class="fp-canvas"></canvas>
+              <div class="fp-tooltip" id="fpTooltip" style="display:none;"></div>
+            </div>
+            <!-- dBスケールバー（右側） -->
+            <div class="fp-db-scale" id="fpDbScale">
+              <div class="fp-db-bar"></div>
+              <div class="fp-db-labels">
+                <span>強</span>
+                <span>弱</span>
+              </div>
+            </div>
+          </div>
+          <!-- 時間軸（下部） -->
+          <div class="fp-time-axis" id="fpTimeAxis"></div>
+          <!-- 凡例テキスト -->
+          <div class="fp-legend-row">
+            <span class="fp-legend-item"><span class="fp-legend-dot" style="background:#0d2b6e"></span>無音・背景</span>
+            <span class="fp-legend-item"><span class="fp-legend-dot" style="background:#1a7a5e"></span>中程度</span>
+            <span class="fp-legend-item"><span class="fp-legend-dot" style="background:#c8c800"></span>強め</span>
+            <span class="fp-legend-item"><span class="fp-legend-dot" style="background:#ff4400"></span>最大</span>
+            <span class="fp-legend-sep">|</span>
+            <span class="fp-legend-note">横軸：時間　縦軸：周波数（低音↓ 高音↑）　色：音の強さ</span>
+          </div>
+        </div>
+      </section>
+
+      <section data-tab="recognize">
+        <h3>🎙 録音</h3>
+        <div class="input-group">
+          <label for="micSelect">マイク:</label>
+          <select id="micSelect">
+            <option value="">デフォルト</option>
+          </select>
+        </div>
+        <div class="input-group">
+          <label for="recSec">録音時間:</label>
+          <select id="recSec">
+            <option value="3">3秒</option>
+            <option value="5">5秒</option>
+            <option value="8">8秒</option>
+            <option value="10">10秒</option>
+          </select>
+        </div>
+        <button id="tabBtn" class="secondary">🖥 タブの音を判定</button>
+        <p class="tf-note">タブの音は、共有画面でタブを選び「タブの音声も共有」をオンにします（PC の Chrome / Edge 向け）。</p>
+        <button id="recBtn">録音開始</button>
+        <button id="stopBtn" class="secondary" disabled>停止</button>
+        <div id="counter"></div>
+        <div id="vizContainer" class="viz-container" style="display:none;">
+          <canvas id="vizCanvas" class="viz-canvas"></canvas>
+          <div id="vizProgress" class="viz-progress"><div id="vizProgressBar" class="viz-progress-bar"></div></div>
+        </div>
+        <audio id="recordPreview" controls style="display:none; margin-top:10px; width:100%;"></audio>
+        <button id="sendRecordBtn" class="secondary" style="display:none; margin-top:10px;">この録音を判定</button>
+      </section>
+
+      <section data-tab="setlist">
+        <h3>📜 セットリスト作成</h3>
+        <p class="tf-note">長い音声・動画（500MB・3時間まで）から、時刻付きの曲一覧を作ります。10秒ずつ切り出して送ります。</p>
+        <input type="file" id="slFile" accept="audio/*,video/*" />
+        <div class="input-group">
+          <label for="slStep">調べる間隔:</label>
+          <select id="slStep">
+            <option value="60">1分（細かい）</option>
+            <option value="120" selected>2分</option>
+            <option value="180">3分（回数を節約）</option>
+          </select>
+        </div>
+        <button id="slStart">作成開始</button>
+        <button id="slStop" class="secondary" disabled>停止</button>
+        <div id="slStatus" class="tf-note" role="status"></div>
+        <div id="slOutput" style="display:none;">
+          <textarea id="slResult" class="tf-credit" rows="10" aria-label="セットリスト（編集できます）"></textarea>
+          <button id="slCopy" class="secondary small">📋 概要欄用にコピー</button>
+          <button id="slCsv" class="secondary small">📥 CSV を保存</button>
+        </div>
+      </section>
+
+      <section data-tab="recognize">
+        <h3>📊 認識結果</h3>
+        <div id="result">未判定</div>
+        <div id="tfPanel"></div>
+      </section>
+
+
+      <section data-tab="recognize">
+        <h3>📘 MusicBrainz 詳細</h3>
+        <div id="mbDetail">未取得</div>
+      </section>
+
+      <section data-tab="recognize" id="youtubeSection" style="display:none;">
+        <h3>🎬 YouTube</h3>
+        <!-- 検索の種類。1つだけ選べる。すべて外すと公式MV（自動再生はしません） -->
+        <div class="yt-mode-bar">
+          <div class="yt-mode-row">
+            <label class="yt-mode-toggle"><input type="checkbox" class="yt-mode" id="ytLyricsMode" data-mode="lyrics" /> 🎤 歌詞付きで探す</label>
+            <span class="yt-mode-hint">日本語の「歌詞」を付けて検索します</span>
+          </div>
+          <div class="yt-mode-row">
+            <label class="yt-mode-toggle"><input type="checkbox" class="yt-mode" id="ytKaraokeMode" data-mode="karaoke" /> 🎙 カラオケを探す</label>
+            <span class="yt-mode-hint">日本語の「カラオケ」を付けて検索します</span>
+          </div>
+          <div class="yt-mode-row">
+            <label class="yt-mode-toggle"><input type="checkbox" class="yt-mode" id="ytUtattemitaMode" data-mode="utattemita" /> 🗣 歌ってみたを探す</label>
+            <span class="yt-mode-hint">日本語の「歌ってみた」を付けて検索します</span>
+          </div>
+          <div class="yt-mode-row">
+            <label class="yt-mode-toggle"><input type="checkbox" class="yt-mode" id="ytHiitemitaMode" data-mode="hiitemita" /> 🎸 弾いてみたを探す</label>
+            <span class="yt-mode-hint">日本語の「弾いてみた」を付けて検索します</span>
+          </div>
+        </div>
+        <div id="youtubeContent"></div>
+      </section>
+
+      <section data-tab="recognize" id="previewSection" style="display:none;">
+        <h3>🎧 プレビュー</h3>
+        <div id="itunesPreviewContent"></div>
+        <div id="spotifyContent"></div>
+      </section>
+
+      
+
+      <section data-tab="library">
+        <h3>🗂 履歴
+          <!-- クラウド同期インジケーター（同期中/済/失敗を表示） -->
+          <span id="cloudSyncIndicator" class="sync-indicator" style="display:none;"></span>
+        </h3>
+        <div class="history-controls">
+          <input type="text" id="historySearch" placeholder="曲名・アーティストで検索..." />
+          <button id="starFilterBtn" class="secondary small">☆ お気に入り <span id="starBadge" class="star-badge" style="display:none;"></span></button>
+          <button id="clearHistory" class="secondary small">履歴をクリア</button>
+          <button id="exportHistory" class="secondary small">📥 エクスポート</button>
+        </div>
+        <!-- 詳細フィルター -->
+        <details id="advancedFilterDetails" class="advanced-filter-details">
+          <summary class="advanced-filter-summary">🔍 詳細フィルター</summary>
+          <div class="advanced-filter-body">
+            <label class="af-label">日付（開始）<input type="date" id="filterDateFrom" class="af-input" /></label>
+            <label class="af-label">日付（終了）<input type="date" id="filterDateTo" class="af-input" /></label>
+            <label class="af-label">信頼度（最小）
+              <input type="range" id="filterConfMin" class="af-range" min="0" max="100" value="0" />
+              <span id="filterConfMinVal">0%</span>
+            </label>
+            <button id="filterReset" class="secondary small">リセット</button>
+          </div>
+        </details>
+        <!-- ⑦ 統計ダッシュボード -->
+        <div id="statsPanel" class="stats-panel" style="display:none;">
+          <div class="stats-panel-header" id="statsToggle">
+            <span>📊 認識統計</span>
+            <span id="statsToggleIcon">▼</span>
+          </div>
+          <div id="statsBody" class="stats-body">
+            <div class="stats-summary" id="statsSummary"></div>
+            <div class="stats-charts">
+              <div class="stats-chart-block">
+                <div class="stats-chart-title">よく聴くアーティスト TOP5</div>
+                <canvas id="chartArtist" class="stats-canvas"></canvas>
+              </div>
+              <div class="stats-chart-block">
+                <div class="stats-chart-title">時間帯別の認識回数</div>
+                <canvas id="chartHour" class="stats-canvas"></canvas>
+              </div>
+              <div class="stats-chart-block stats-chart-block--full">
+                <div class="stats-chart-title">直近7日間の認識推移</div>
+                <canvas id="chartWeek" class="stats-canvas stats-canvas--wide"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="history"></div>
+      </section>
+      
+
+      <section data-tab="settings">
+        <h3>⚙️ 設定</h3>
+        <p class="tf-note">履歴はこの端末に保存します。判定する音声は認識のためサーバー（ACRCloud）へ送ります。</p>
+        <label class="tf-note"><input type="checkbox" id="tfSync" /> クラウド同期を使う（任意。オンにすると認識した曲を保存し、別の端末でも復元できます）</label>
+          <button id="cloudSyncBtn" class="secondary small cloud-restore-btn" onclick="openCloudSyncModal()">☁️ クラウド同期</button>
+      </section>
+
+      <section data-tab="settings" id="debugSection">
+        <h3>
+          🐛 デバッグログ
+          <label class="debug-toggle-label">
+            <input type="checkbox" id="debugToggle" />
+            <span>表示</span>
+          </label>
+        </h3>
+        <div id="debugPanel" style="display:none;">
+          <div class="debug-toolbar">
+            <span id="debugSummary" class="debug-summary"></span>
+            <div class="debug-toolbar-actions">
+              <button id="debugExpandAll" class="secondary small">すべて展開</button>
+              <button id="debugCollapseAll" class="secondary small">すべて折りたたむ</button>
+              <button id="debugExport" class="secondary small">📥 JSONエクスポート</button>
+              <button id="debugClear" class="secondary small">🗑 クリア</button>
+            </div>
+          </div>
+          <div id="debugEntries"></div>
+        </div>
+        <!-- 後方互換: pre#debug は非表示で残す -->
+        <pre id="debug" style="display:none"></pre>
+      </section>
+      <!-- フッター: クッキーポリシー（日英）と同意設定の再表示 -->
+      <footer class="site-footer">
+        <span>© 2026 Sakaaga</span>
+        <span class="site-footer-links">
+          <a href="./cookie-policy.html#ja">クッキーポリシー</a>
+          <a href="./cookie-policy.html#en">Cookie Policy</a>
+          <!-- cky-banner-element: CookieYes がこの要素のクリックで同意設定を開く -->
+          <button type="button" class="secondary small cky-banner-element">クッキー設定</button>
+        </span>
+      </footer>
+    </div>
+
+    <!-- 📥 エクスポートモーダル -->
+    <div id="exportModal" class="share-modal" role="dialog" aria-modal="true" aria-label="履歴エクスポート">
+      <div class="share-modal-inner cloud-sync-modal-inner">
+        <div class="share-modal-header">
+          <span>📥 履歴エクスポート</span>
+          <button class="shortcut-close-btn" onclick="closeExportModal()" aria-label="閉じる">✕</button>
+        </div>
+
+        <!-- 件数表示 -->
+        <div class="cloud-sync-section">
+          <div class="cloud-sync-label">📊 エクスポート対象</div>
+          <div class="export-count-row">
+            <span>全履歴: <strong id="exportCountTotal">-</strong> 件</span>
+            <span>⭐ お気に入り: <strong id="exportCountStarred">-</strong> 件</span>
+          </div>
+        </div>
+
+        <hr class="cloud-sync-divider" />
+
+        <!-- フォーマット選択 -->
+        <div class="cloud-sync-section">
+          <div class="cloud-sync-label">📄 ファイル形式</div>
+          <div class="export-fmt-group">
+            <label class="export-fmt-label">
+              <input type="radio" name="exportFmt" value="csv" checked /> CSV（Excel で開ける）
+            </label>
+            <label class="export-fmt-label">
+              <input type="radio" name="exportFmt" value="json" /> JSON（データ連携用）
+            </label>
+            <label class="export-fmt-label">
+              <input type="radio" name="exportFmt" value="spotify" /> Spotify リンク一覧（プレイリストに貼り付け用）
+            </label>
+            <span class="export-fmt-note">Spotify のアプリで、プレイリストにこのリンク一覧を貼り付けると、まとめて曲を追加できます（API・Premium は不要）</span>
+          </div>
+        </div>
+
+        <hr class="cloud-sync-divider" />
+
+        <!-- オプション -->
+        <div class="cloud-sync-section">
+          <div class="cloud-sync-label">⚙️ オプション</div>
+          <label class="export-fmt-label">
+            <input type="checkbox" id="exportStarredOnly" /> ⭐ お気に入りのみエクスポート
+          </label>
+        </div>
+
+        <!-- 実行ボタン -->
+        <div style="margin-top:16px; display:flex; gap:10px;">
+          <button class="cloud-sync-restore-btn" onclick="executeExport()">📥 エクスポート</button>
+          <button class="secondary small" onclick="closeExportModal()">キャンセル</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ☁️ クラウド同期モーダル -->
+    <div id="cloudSyncModal" class="share-modal" role="dialog" aria-modal="true" aria-label="クラウド同期">
+      <div class="share-modal-inner cloud-sync-modal-inner">
+        <div class="share-modal-header">
+          <span>☁️ クラウド同期</span>
+          <button class="shortcut-close-btn" onclick="closeCloudSyncModal()" aria-label="閉じる">✕</button>
+        </div>
+
+        <!-- 自分のID -->
+        <div class="cloud-sync-section">
+          <div class="cloud-sync-label">🔑 この端末の同期 ID</div>
+          <div class="cloud-sync-id-row">
+            <code id="cloudSyncModalId" class="cloud-sync-id-code"></code>
+            <button class="cloud-sync-copy-btn" id="cloudSyncCopyBtn" onclick="copyCloudUserId()">コピー</button>
+          </div>
+          <p class="cloud-sync-hint">この ID をメモしておくと、別端末でも同じ履歴を復元できます。</p>
+        </div>
+
+        <hr class="cloud-sync-divider" />
+
+        <!-- 別端末から復元 -->
+        <div class="cloud-sync-section">
+          <div class="cloud-sync-label">📲 別の端末から復元する</div>
+          <p class="cloud-sync-hint">別端末の「この端末の同期 ID」を入力して復元ボタンを押してください。</p>
+          <div class="cloud-sync-input-row">
+            <input type="text" id="cloudSyncImportId" class="cloud-sync-input"
+                   placeholder="xxxxxxxx-xxxx-4xxx-xxxx-xxxxxxxxxxxx"
+                   autocomplete="off" spellcheck="false" />
+            <button class="cloud-sync-restore-btn" id="cloudSyncRestoreBtn" onclick="restoreCloudHistoryFromInput()">復元</button>
+          </div>
+          <div id="cloudSyncStatus" class="cloud-sync-status" style="display:none;"></div>
+        </div>
+
+        <!-- 同期済み件数 -->
+        <hr class="cloud-sync-divider" />
+        <div class="cloud-sync-section">
+          <div class="cloud-sync-label">📊 同期済み件数</div>
+          <div id="cloudSyncCount" class="cloud-sync-count">読み込み中…</div>
+        </div>
+
+        <!-- 自分のランキング -->
+        <hr class="cloud-sync-divider" />
+        <div class="cloud-sync-section">
+          <div class="cloud-sync-label">🏅 自分の認識回数 TOP10</div>
+          <div id="cloudUserRankingList" class="cloud-user-ranking"></div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ⑧ シェアカードモーダル -->
+    <div id="shareCardModal" class="share-modal" role="dialog" aria-modal="true" aria-label="シェアカード">
+      <div class="share-modal-inner">
+        <div class="share-modal-header">
+          <span>🖼️ シェアカード</span>
+          <button class="shortcut-close-btn" onclick="closeShareCardModal()" aria-label="閉じる">✕</button>
+        </div>
+        <canvas id="shareCardCanvas" class="share-card-canvas"></canvas>
+        <div class="share-modal-actions">
+          <!-- フォーマット選択ピル -->
+          <div class="fmt-pill-group" role="group" aria-label="保存フォーマット">
+            <button class="fmt-pill fmt-pill--active" data-fmt="png"  onclick="setShareFormat(this,'png')">PNG</button>
+            <button class="fmt-pill"                  data-fmt="jpeg" onclick="setShareFormat(this,'jpeg')">JPEG</button>
+          </div>
+          <button id="shareCardDownload" class="btn-primary">💾 保存</button>
+          <button id="shareCardShare" class="btn-secondary">📤 共有</button>
+          <button class="btn-secondary" onclick="closeShareCardModal()">閉じる</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- キーボードショートカット ヘルプパネル -->
+    <div id="shortcutPanel" class="shortcut-panel" role="dialog" aria-modal="true" aria-label="キーボードショートカット">
+      <div class="shortcut-panel-inner">
+        <div class="shortcut-panel-header">
+          <span>⌨️ キーボードショートカット</span>
+          <button class="shortcut-close-btn" onclick="closeShortcutPanel()" aria-label="閉じる">✕</button>
+        </div>
+        <ul class="shortcut-list">
+          <li><kbd>R</kbd> 録音開始 / 停止</li>
+          <li><kbd>Space</kbd> YouTube 再生 / 一時停止</li>
+          <li><kbd>C</kbd> 曲情報をコピー</li>
+          <li><kbd>D</kbd> ダークモード切替</li>
+          <li><kbd>?</kbd> このパネルを表示 / 非表示</li>
+          <li><kbd>Esc</kbd> パネルを閉じる</li>
+        </ul>
+        <p class="shortcut-note">※ テキスト入力中はショートカット無効</p>
+      </div>
+    </div>
+
+    <!-- テーマ切り替えボタン -->
+    
+
+    <!-- テーマ切り替え・ショートカット一覧（どのタブでも常に表示） -->
+    <div class="fab-group">
+      <button class="theme-toggle" onclick="toggleTheme()" title="テーマ切り替え (D)" aria-label="テーマ切り替え">🌙</button>
+      <button class="shortcut-fab" onclick="openShortcutPanel()" title="キーボードショートカット (?)" aria-label="キーボードショートカット">⌨️</button>
+    </div>
+
+    <script src="./features.js" defer></script>
+    <script src="./main.js" defer></script>
+    <script src="./setlist.js" defer></script>
+    <script src="./tabs.js" defer></script>
+    <!-- Service Worker 登録（オフライン対応） -->
+    <script>
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('./sw.js')
+          .then(reg => console.log('[SW] 登録完了:', reg.scope))
+          .catch(err => console.warn('[SW] 登録失敗:', err));
+      }
+    </script>
+  </body>
+</html>
