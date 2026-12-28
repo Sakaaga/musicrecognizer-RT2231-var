@@ -1,14 +1,26 @@
 # Cloudflare ダッシュボードでの追加設定（WAF）
 
-コード側の回数制限（IP ごと、D1 に記録）は v4.2.4 で有効です。WAF を重ねる場合は次の順で設定します。
-WAF は `workers.dev` の URL には使えないため、独自ドメインが必要です。画面表示の名称は変わることがあります。
+コード側の回数制限（IP ごと、D1 に記録）は有効です。WAF はその手前で急な連続アクセスを止めます。画面表示の名称は変わることがあります。
 
-1. Workers & Pages → `acrcloud` → Settings → Domains & Routes → Add → Custom Domain に `api.sakaaga.cc`
-2. `https://api.sakaaga.cc/` に接続できることを確認する
-3. `main.js` の `WORKER_URL` を `https://api.sakaaga.cc/` に変更する（openapi.json などの URL も同様）
-4. sakaaga.cc → Security → WAF → Rate limiting rules で作成
-   - 条件: Hostname equals `api.sakaaga.cc`
-   - IP ごとに 10 秒あたり 20 リクエストを超えたら Block（無料プランは 1 ルール。期間は 10 秒）
-5. 切り替えを確認した後で `workers.dev` の URL を無効にする（`worker/wrangler.jsonc` の `workers_dev` が true のままだと、次のデプロイで再び有効になる）
+## 1. 独自ドメインを割り当てる
+1. Workers & Pages → `acrcloud` → 設定 → ドメインとルート → 追加 → カスタムドメインに `trackora-api.sakaaga.cc`
+2. ブラウザで `https://trackora-api.sakaaga.cc/` を開き、`method_not_allowed` と表示されれば完了。アプリは次の読み込みから自動でこの URL を使う
 
-手順 3 を行う前に 5 を実施すると、アプリが使えなくなります。
+## 2. レート制限ルール（sakaaga.cc → セキュリティルール → レート制限ルール）
+無料プランで条件に使えるのは「URI パス」と「確認済みボット」だけで、ホスト名は指定できない。
+そのため、このルールは sakaaga.cc の他のサイトの同じパス（特に `/`）にも適用される。
+
+| 項目 | 設定値 |
+|---|---|
+| ルール名 | `trackora-api` |
+| フィールド / オペレーター / 値 | URI パス / 等しい / `/` |
+| OR で追加 | URI パス / 等しい / `/youtube` |
+| OR で追加 | URI パス / 等しい / `/cloud/sync` |
+| 同じ特性 | IP（固定） |
+| リクエスト / 期間 | 20 / 10 秒 |
+| アクション | ブロック |
+| 期間（ブロック） | 10 秒 |
+| ステータス | アクティブ |
+
+## 3. workers.dev を無効にする（旧 URL をコードから削除した後）
+旧 URL が残っていると WAF を通らずに呼べる。1 の完了を確認してから、コードの旧 URL 削除と `worker/wrangler.jsonc` の `workers_dev: false` をまとめて行う。

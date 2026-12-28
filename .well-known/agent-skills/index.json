@@ -6,21 +6,21 @@
       "type": "api-catalog",
       "description": "RFC 9727 API catalog with OpenAPI spec reference for the Trackora Cloudflare Worker.",
       "url": "/.well-known/api-catalog",
-      "sha256": "f3096263ee497faf3bbae3e3d03d7e5e1d5d43a8668bff032809adc962abb667"
+      "sha256": "e9a35d0c634aa53c436b51e57f603a65b4fa464019361f9c8758bdae024d5835"
     },
     {
       "name": "openapi",
       "type": "openapi",
       "description": "OpenAPI 3.0 specification for all Trackora Worker endpoints.",
       "url": "/openapi.json",
-      "sha256": "9bd455ad2f08a6edfdd43d750499ec4c05af7a6eb1901dbf9afd29659d07d4ec"
+      "sha256": "f8d6d54f335737e398dc9c31693eefa07c09a7089d659f1f7bf07bdb6e1a70b2"
     },
     {
       "name": "mcp-server-card",
       "type": "mcp-server-card",
       "description": "MCP Server Card describing all tools exposed by the Trackora Cloudflare Worker.",
       "url": "/.well-known/mcp/server-card.json",
-      "sha256": "211a264451cf1114b9911f1620231a82308e461a28d0f30cb6543dd132c703d0"
+      "sha256": "4ca732ff4b596b80ce208b74720fee6660e59e5736ea3ebd7af5553177a890fe"
     },
     {
       "name": "robots-txt",
