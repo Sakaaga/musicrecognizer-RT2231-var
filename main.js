@@ -34,7 +34,7 @@ fetch(WORKER_URL_NEW, { cache: "no-store" })
   .then(res => res.json())
   .then(json => { if (json.error === "method_not_allowed") WORKER_URL = WORKER_URL_NEW; })
   .catch(() => {});
-const APP_VERSION = "4.2.5";
+const APP_VERSION = "4.3.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -975,7 +975,7 @@ function renderCandidateCard(m, i, conf, artist) {
 
   // ヘッダーラベル
   const labelHtml = i === 0
-    ? `<div class="cand-label cand-label-best">🎯 最有力</div>`
+    ? `<div class="cand-label cand-label-best">${m.fromSearch ? "🔎 検索で選んだ曲" : "🎯 最有力"}</div>`
     : `<div class="cand-label cand-label-alt">💡 候補 ${i + 1}
         <button class="cand-toggle-btn" onclick="toggleCandidateBody(this)">▶ 詳細を見る</button>
        </div>`;
@@ -996,8 +996,8 @@ function renderCandidateCard(m, i, conf, artist) {
     <div class="cand-title" data-source="出典: ACRCloud">${escapeHtml(m.title)}</div>
     <div class="cand-artist" data-source="出典: ACRCloud">🎤 ${escapeHtml(artist)}</div>
     ${album ? `<div class="cand-album" data-source="出典: ACRCloud">💿 ${escapeHtml(album)}</div>` : ''}
-    ${buildConfidenceBar(conf)}
-    <div class="cand-raw-score" data-source="ACRCloud識別スコア（0〜100）">ACRCloud score: ${Math.round(score)}</div>
+    ${m.fromSearch ? "" : buildConfidenceBar(conf)}
+    ${m.fromSearch ? "" : `<div class="cand-raw-score" data-source="ACRCloud識別スコア（0〜100）">ACRCloud score: ${Math.round(score)}</div>`}
     ${isrcUpcHtml}
     ${buildStreamingLinks(m.title, artist, streamId, m)}
     <button class="share-card-btn" onclick="openShareCardModal(this.closest('.candidate-card'))">🖼️ シェアカードを作成</button>
@@ -1061,6 +1061,7 @@ function activateCandidate(m, artist, conf, cardDiv) {
   };
 
   // 履歴
+  if (!m.fromSearch) {   // 曲名検索で選んだ曲は保存しない
   if (!db) (window._pendingHistory ||= []).push({ title: m.title, artist, confidence: conf, time: Date.now(), spotifyId: m.external_metadata?.spotify?.track?.id || "" });
   if (db) {
     try {
@@ -1068,6 +1069,7 @@ function activateCandidate(m, artist, conf, cardDiv) {
       syncToCloud({ title: m.title, artist, album, genre, isrc, confidence: conf, time: Date.now() });
       if (historySearch) loadHistory(historySearch.value);
     } catch (e) { console.error('History error:', e); }
+  }
   }
 
   // MusicBrainz（→内部でYouTubeも起動）

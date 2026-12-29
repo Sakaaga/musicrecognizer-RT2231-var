@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "4.2.5"
+      "softwareVersion": "4.3.0"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v4.2.5</span>
+        <span class="version-badge">v4.3.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -258,6 +258,15 @@
           <button id="slCopy" class="secondary small">📋 概要欄用にコピー</button>
           <button id="slCsv" class="secondary small">📥 CSV を保存</button>
         </div>
+      </section>
+
+      <section data-tab="recognize">
+        <h3>🔎 曲名で検索</h3>
+        <div class="input-group">
+          <input type="text" id="songQuery" placeholder="曲名・アーティスト名" aria-label="曲名・アーティスト名" />
+          <button id="songSearchBtn">検索</button>
+        </div>
+        <div id="songResults" class="song-results" role="status"></div>
       </section>
 
       <section data-tab="recognize">
@@ -558,6 +567,7 @@
     <script src="./main.js" defer></script>
     <script src="./setlist.js" defer></script>
     <script src="./tabs.js" defer></script>
+    <script src="./search.js" defer></script>
     <!-- Service Worker 登録（オフライン対応） -->
     <script>
       if ('serviceWorker' in navigator) {

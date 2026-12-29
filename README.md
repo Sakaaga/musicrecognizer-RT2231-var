@@ -1,4 +1,4 @@
-# 🎵 Trackora `v4.2.5`
+# 🎵 Trackora `v4.3.0`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -827,6 +827,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v4.2.3** | 利用規約の賠償条項を「賠償しない」を原則に変更（消費者契約の場合の例外あり）。 |
 | **v4.2.4** | Worker に許可サイトの限定・送信サイズ上限・回数制限・同期データの検証を追加し、内部情報を応答から除外。CSP の基本項目を追加。起動直後の認識が履歴に残らない不具合を修正。WAF の手順は [docs/security-setup.md](docs/security-setup.md)。 |
 | **v4.2.5** | API の URL を `trackora-api.sakaaga.cc` に変更（応答を確認できるまでは旧 URL を使う）。WAF の手順を無料プランの条件に合わせて修正。 |
+| **v4.3.0** | 曲名検索、主題歌・OP/ED・劇中歌の確認（`POST /tieup`）、Spotify リンクの MusicBrainz 参照を追加。仕様は [docs/spec-v4.3.0.md](docs/spec-v4.3.0.md)。 |
 
 ---
 

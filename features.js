@@ -60,6 +60,10 @@ const TF = (() => {
     details.append(el("summary", "📝 クレジット"), credit, copy,
       el("p", "概要欄用の下書きです。曲の利用許諾にはなりません。", "tf-note"));
     card.append(jaLine, details);
+    const tie = el("button", "📺 主題歌・OP/EDを調べる", "secondary small");
+    const tieOut = el("div", "", "tf-tieup");
+    tie.onclick = () => loadTieup(name(), t, tie, tieOut, my);
+    card.append(tie, tieOut);
     box.append(card);
     render();
 
@@ -74,6 +78,45 @@ const TF = (() => {
       ja = { title: it.trackName, artist: it.artistName, src: "Apple Music" };
     }
     render();
+
+    // Spotify の曲 ID がない場合は、MusicBrainz に登録された URL を使う
+    const spotify = (mb?.urls || []).map(u => u.url).find(u => /^https:\/\/open\.spotify\.com\/(intl-[a-z]+\/)?track\//.test(u || ""));
+    const root = document.querySelector("#result .candidate-active") || document.getElementById("result");
+    const link = root?.querySelector(".stream-spotify:not(.stream-spotify-direct)");
+    if (spotify && link) {
+      link.href = spotify;
+      link.title = "Spotify で開く（MusicBrainz の登録リンク）";
+      link.classList.add("stream-spotify-direct");
+    }
+  }
+
+  /* 主題歌・OP/ED・劇中歌の情報を表示する */
+  async function loadTieup(shown, original, btn, out, my) {
+    btn.disabled = true;
+    out.textContent = "調べています…";
+    const link = (text, href) => { const a = el("a", text); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; };
+    try {
+      const res = await fetch(`${WORKER_URL}tieup`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: shown.title, artist: shown.artist, alt_title: original.title })
+      });
+      const json = await res.json();
+      if (my !== seq) return;
+      if (!json.success) throw new Error(json.error);
+      const albums = [...new Set((_cacheGet("mb", original.title, original.artist)?.releases || [])
+        .map(r => r.title).filter(x => /soundtrack|サウンドトラック|\bOST\b/i.test(x || "")))];
+      out.replaceChildren();
+      json.anime.forEach(a => out.append(link(`アニメ ${a.type}：${a.anime}${a.year ? `（${a.year}）` : ""}`, a.url)));
+      json.wiki.forEach(w => out.append(el("p", w.text), link(`出典: Wikipedia「${w.page}」（CC BY-SA 4.0）`, w.url)));
+      albums.forEach(x => out.append(el("p", `収録サウンドトラック: ${x}`)));
+      if (!out.childElementCount) out.textContent = "情報が見つかりませんでした（使われていないとは限りません）";
+      if (json.failed.length) out.append(el("p", `取得できなかった情報源: ${json.failed.join("、")}`, "tf-note"));
+      else out.append(el("p", "自動で集めた情報です。同名の別の曲が混ざることがあります。", "tf-note"));
+    } catch {
+      if (my !== seq) return;
+      out.textContent = "取得できませんでした。時間をおいて試してください";
+      btn.disabled = false;
+    }
   }
 
   /* 認識できなかったときの案内と、開始位置を変えた再判定 */

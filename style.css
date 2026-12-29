@@ -3236,3 +3236,8 @@ body[data-tab="settings"] section:not([data-tab="settings"]) { display: none !im
 .container > :first-child { border-radius: var(--radius-xl) var(--radius-xl) 0 0; }
 .container > :last-child { border-radius: 0 0 var(--radius-xl) var(--radius-xl); }
 @media (max-width: 680px) { .container > :first-child, .container > :last-child { border-radius: 0; } }
+
+/* ===== v4.3.0 曲名検索・主題歌 ===== */
+.song-results, .tf-tieup { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; }
+.song-hit { justify-content: flex-start; text-align: left; white-space: normal; }
+.tf-tieup p { margin: 4px 0 0; }

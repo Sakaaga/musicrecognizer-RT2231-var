@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.2.5";
+const WORKER_VERSION = "4.3.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -84,7 +84,7 @@ const UA = `Trackora/${WORKER_VERSION} (https://github.com/Sakaaga)`;
 const ALLOWED_ORIGIN = /^(https:\/\/trackora\.sakaaga\.cc|https:\/\/musicrecognizer-rt2231-var[a-z0-9-]*\.vercel\.app|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const MAX_AUDIO_BYTES = 1_000_000;   // 画面側の送信上限（900KB）に余裕を加えた値
 // パスごとの上限 [1分, 1日]。同じ IP アドレス単位
-const LIMITS = { "/": [40, 400], "/youtube": [20, 100], "/cloud/sync": [60, 1000] };
+const LIMITS = { "/": [40, 400], "/youtube": [20, 100], "/cloud/sync": [60, 1000], "/tieup": [10, 100] };
 
 /** D1 に回数を記録し、上限を超えたら true。IP はそのまま保存せずハッシュにする。D1 が使えない場合は制限しない */
 async function isRateLimited(request, env, path) {
@@ -178,6 +178,10 @@ async function handleRequest(request, env) {
     }
 
     // YouTube検索
+    if (url.pathname === "/tieup") {
+      return handleTieup(request);
+    }
+
     if (url.pathname === "/youtube") {
       return handleYouTube(request, env);
     }
@@ -696,6 +700,69 @@ async function handleMusicBrainz(request) {
       corsJson()
     );
   }
+}
+
+/* ========= 主題歌・OP/ED・劇中歌（POST /tieup） =========
+ * 日本語版 Wikipedia の該当する文と、AnimeThemes の OP/ED を返す。片方が失敗しても、もう片方は返す。 */
+const TIEUP_WORDS = /主題歌|オープニング|エンディング|挿入歌|劇中歌|OPテーマ|EDテーマ|タイアップ|テーマソング|テーマ曲|CMソング/;
+const sameText = v => String(v || "").normalize("NFKC").toLowerCase().replace(/[\s!！?？・'’"”.、。~〜-]/g, "");
+
+async function wikiTieup(titles, artist) {
+  const get = async params => {
+    const res = await fetch(`https://ja.wikipedia.org/w/api.php?format=json&action=query&${params}`, { headers: { "User-Agent": UA } });
+    if (!res.ok) throw new Error(`wikipedia_${res.status}`);
+    return res.json();
+  };
+  const found = await get(`list=search&srlimit=3&srsearch=${encodeURIComponent(`"${titles[0]}" ${artist}`)}`);
+  const out = [];
+  for (const hit of found.query?.search || []) {
+    const page = await get(`prop=extracts&explaintext=1&pageids=${hit.pageid}`);
+    const text = page.query?.pages?.[hit.pageid]?.extract || "";
+    const isSongPage = titles.some(t => sameText(hit.title).startsWith(sameText(t)));
+    // 曲の記事でなければ、曲名が書かれている文だけを採る
+    text.split(/(?<=。)|\n/).map(x => x.trim())
+      .filter(x => TIEUP_WORDS.test(x) && x.length > 12 && (isSongPage || titles.some(t => x.includes(t))))
+      .slice(0, 3)
+      .forEach(x => out.push({ text: x.slice(0, 160), page: hit.title, url: `https://ja.wikipedia.org/?curid=${hit.pageid}` }));
+  }
+  return out.slice(0, 6);
+}
+
+async function animeTieup(titles) {
+  const query = `query($q: String!) { search(search: $q) { songs { data {
+    title { romaji native } themes { type sequence anime { slug year title { romaji } } } } } } }`;
+  for (const q of titles) {
+    const res = await fetch("https://graphql.animethemes.moe/", {
+      method: "POST", headers: { "Content-Type": "application/json", "User-Agent": UA },
+      body: JSON.stringify({ query, variables: { q } })
+    });
+    const json = await res.json();
+    if (!res.ok || json.errors) throw new Error("animethemes_query");
+    const out = (json.data?.search?.songs?.data || [])
+      .filter(s => [s.title?.romaji, s.title?.native].some(x => titles.some(t => sameText(x) === sameText(t))))
+      .flatMap(s => (s.themes || []).filter(th => th.anime).map(th => ({
+        type: `${th.type}${th.sequence || ""}`, anime: th.anime.title?.romaji || th.anime.slug,
+        year: th.anime.year, url: `https://animethemes.moe/anime/${encodeURIComponent(th.anime.slug)}`
+      })));
+    if (out.length) return out.slice(0, 8);
+  }
+  return [];
+}
+
+async function handleTieup(request) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+  const { title, artist, alt_title } = body;
+  const ok = v => typeof v === "string" && v.length > 0 && v.length <= 200;
+  if (!ok(title) || !ok(artist)) return jsonError("missing_params");
+  const titles = [...new Set([title, alt_title].filter(ok))];
+  const [wiki, anime] = await Promise.allSettled([wikiTieup(titles, artist), animeTieup(titles)]);
+  return new Response(JSON.stringify({
+    success: true,
+    wiki: wiki.value || [], anime: anime.value || [],
+    failed: [wiki.status === "rejected" && "Wikipedia", anime.status === "rejected" && "AnimeThemes"].filter(Boolean)
+  }), corsJson());
 }
 
 async function handleYouTube(request, env) {
