@@ -34,7 +34,7 @@ fetch(WORKER_URL_NEW, { cache: "no-store" })
   .then(res => res.json())
   .then(json => { if (json.error === "method_not_allowed") WORKER_URL = WORKER_URL_NEW; })
   .catch(() => {});
-const APP_VERSION = "4.5.0";
+const APP_VERSION = "4.5.1";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -849,6 +849,7 @@ async function send(file, startSec = 0) {
     })),
     raw_acr_status: json.acr?.status
   });
+  await TF.japanize(list);
   showResult(list, json.acr);
 }
 

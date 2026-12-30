@@ -99,6 +99,7 @@
           if (code !== 0 && code !== 1001) throw new Error(acr?.status?.msg);
           errors = 0;
           if (m) {
+            await TF.japanize([m]);
             const row = { sec, title: m.title, artist: m.artists?.[0]?.name || "" };
             const last = rows[rows.length - 1];
             if (!last || last.title !== row.title || last.artist !== row.artist) { rows.push(row); render(); }

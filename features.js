@@ -28,12 +28,41 @@ const TF = (() => {
     if (section) section.style.display = "none";
   };
 
+  /* 認識結果（ローマ字のことがある）を日本語の表記に置き換える。元の表記は m.romaji に残し、主題歌の判定に使う。
+   * ACRCloud の日本語表記 → Apple Music（日本）の長さがほぼ同じ曲、の順。確認できなければ変えない */
+  async function japanize(list) {
+    const lang = x => (x || []).find(l => /^ja/i.test(l.code))?.name;
+    await Promise.all((list || []).slice(0, 5).map(async m => {
+      const artist = m.artists?.[0];
+      if (!m.title || JA.test(m.title)) return;
+      let title = lang(m.langs), name = lang(artist?.langs);
+      if (!title) {
+        try {
+          const term = encodeURIComponent(`${m.title} ${artist?.name || ""}`);
+          const found = await Promise.race([
+            jsonp(`https://itunes.apple.com/search?country=JP&lang=ja_jp&media=music&entity=song&limit=5&term=${term}`),
+            new Promise(resolve => setTimeout(() => resolve({}), 4000))   // 結果表示を待たせすぎない
+          ]);
+          const hit = (found.results || []).find(t => m.duration_ms && Math.abs(t.trackTimeMillis - m.duration_ms) <= 3000);
+          // 海外の曲がカタカナ表記にならないよう、曲名が日本語の場合か日本の曲（ISRC が JP）の場合に限る
+          if (hit && (JA.test(hit.trackName) || /^JP/i.test(m.external_ids?.isrc || ""))) {
+            title = hit.trackName;
+            name = name || hit.artistName;
+          }
+        } catch { /* 元の表記のまま表示する */ }
+      }
+      if (title && title !== m.title) { m.romaji = m.title; m.title = title; }
+      if (name && artist) artist.name = name;
+    }));
+    return list;
+  }
+
   /* 選択中の曲のパネルを作る */
   async function onTrack(m, artist, itunesP, mbP) {
     clear();
     const my = seq, box = panel();
     if (!box) return;
-    const t = { title: m.title, artist };
+    const t = { title: m.title, artist, romaji: m.romaji };
     // ACRCloud が返す日本語表記
     const lang = list => (list || []).find(l => /^ja/i.test(l.code))?.name;
     let ja = { title: lang(m.langs), artist: lang(m.artists?.[0]?.langs), src: "ACRCloud" };
@@ -143,7 +172,7 @@ const TF = (() => {
     try {
       const res = await fetch(`${WORKER_URL}tieup`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: shown.title, artist: shown.artist, alt_title: original.title, romaji })
+        body: JSON.stringify({ title: shown.title, artist: shown.artist, alt_title: original.romaji || original.title, romaji })
       });
       const json = await res.json();
       if (my !== seq) return;
@@ -220,5 +249,5 @@ const TF = (() => {
     cb.onchange = () => setCloud(cb.checked);
   });
 
-  return { onTrack, onFail, clear, cloudOn, setCloud };
+  return { onTrack, onFail, clear, cloudOn, setCloud, japanize };
 })();
