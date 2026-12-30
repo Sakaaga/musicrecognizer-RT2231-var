@@ -3229,6 +3229,7 @@ body.dark .wiki-beta-badge { background: rgba(245,158,11,.18); color: #fcd34d; }
 .app-tab[aria-current="page"] { background: var(--accent); color: #fff; }
 .container { overflow: visible; }
 body[data-tab="recognize"] section:not([data-tab="recognize"]),
+body[data-tab="search"] section:not([data-tab="search"]),
 body[data-tab="library"] section:not([data-tab="library"]),
 body[data-tab="setlist"] section:not([data-tab="setlist"]),
 body[data-tab="settings"] section:not([data-tab="settings"]) { display: none !important; }
@@ -3241,3 +3242,10 @@ body[data-tab="settings"] section:not([data-tab="settings"]) { display: none !im
 .song-results, .tf-tieup { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; font-size: 13px; }
 .song-hit { justify-content: flex-start; text-align: left; white-space: normal; }
 .tf-tieup p { margin: 4px 0 0; }
+
+/* ===== v4.4.0 タブの配色 =====
+ * 全ボタン共通（ダークモードを含む）のホバー色が当たると文字が読めないため、タブは色を固定する */
+.app-tabs .app-tab { background: transparent !important; color: var(--txt-secondary) !important; box-shadow: none !important; transform: none !important; }
+.app-tabs .app-tab:hover { background: var(--accent-light) !important; color: var(--accent) !important; }
+.app-tabs .app-tab[aria-current="page"] { background: #4f46e5 !important; color: #fff !important; }
+@media (max-width: 680px) { .app-tabs { padding-inline: 6px; gap: 2px; } .app-tabs .app-tab { font-size: 11px; padding: 8px 2px; white-space: normal; word-break: keep-all; min-width: 0; } }

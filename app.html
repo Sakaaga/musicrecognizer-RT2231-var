@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "4.3.0"
+      "softwareVersion": "4.4.0"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v4.3.0</span>
+        <span class="version-badge">v4.4.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -153,6 +153,7 @@
 
       <nav class="app-tabs" aria-label="画面の切り替え">
         <button type="button" class="app-tab" data-go="recognize">🎵 認識</button>
+        <button type="button" class="app-tab" data-go="search">🔎 検索</button>
         <button type="button" class="app-tab" data-go="library">🗂 ライブラリ</button>
         <button type="button" class="app-tab" data-go="setlist">📜 セットリスト</button>
         <button type="button" class="app-tab" data-go="settings">⚙️ 設定</button>
@@ -260,7 +261,7 @@
         </div>
       </section>
 
-      <section data-tab="recognize">
+      <section data-tab="search">
         <h3>🔎 曲名で検索</h3>
         <div class="input-group">
           <input type="text" id="songQuery" placeholder="曲名・アーティスト名" aria-label="曲名・アーティスト名" />
@@ -275,6 +276,11 @@
         <div id="tfPanel"></div>
       </section>
 
+
+      <section data-tab="recognize" id="tieupSection" style="display:none;">
+        <h3>📺 主題歌・OP/ED・劇中歌</h3>
+        <div id="tieupBox"></div>
+      </section>
 
       <section data-tab="recognize">
         <h3>📘 MusicBrainz 詳細</h3>

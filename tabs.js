@@ -1,7 +1,7 @@
 /* Trackora v4.0.0: タブ切り替え（仕様: docs/spec-v4.0.0.md）
  * 各 <section data-tab> のうち、body[data-tab] と一致するものだけを CSS で表示する */
 (() => {
-  const TABS = ["recognize", "library", "setlist", "settings"];
+  const TABS = ["recognize", "search", "library", "setlist", "settings"];
   function show(name) {
     const tab = TABS.includes(name) ? name : "recognize";
     document.body.dataset.tab = tab;

@@ -20,7 +20,13 @@ const TF = (() => {
     return e;
   }
   const panel = () => document.getElementById("tfPanel");
-  const clear = () => { seq++; ytNames = null; panel()?.replaceChildren(); };
+  const clear = () => {
+    seq++; ytNames = null;
+    panel()?.replaceChildren();
+    document.getElementById("tieupBox")?.replaceChildren();
+    const section = document.getElementById("tieupSection");
+    if (section) section.style.display = "none";
+  };
 
   /* 選択中の曲のパネルを作る */
   async function onTrack(m, artist, itunesP, mbP) {
@@ -63,7 +69,8 @@ const TF = (() => {
     const tie = el("button", "📺 主題歌・OP/EDを調べる", "secondary small");
     const tieOut = el("div", "", "tf-tieup");
     tie.onclick = () => loadTieup(name(), t, tie, tieOut, my);
-    card.append(tie, tieOut);
+    document.getElementById("tieupBox").append(tie, tieOut);
+    document.getElementById("tieupSection").style.display = "";
     box.append(card);
     render();
 

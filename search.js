@@ -5,7 +5,7 @@
   let seq = 0;
 
   function choose(t) {
-    $("songResults").replaceChildren();
+    document.querySelector('.app-tab[data-go="recognize"]').click();   // 詳細は認識タブに表示する
     const fp = $("fingerprintSection");
     if (fp) fp.style.display = "none";
     showResult([{
