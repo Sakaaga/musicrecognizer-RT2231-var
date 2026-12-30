@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.4.1";
+const WORKER_VERSION = "4.5.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -779,24 +779,64 @@ async function romajiTitles(title, artist) {
 }
 
 async function animeTieup(titles) {
-  const query = `query($q: String!) { search(search: $q) { songs { data {
-    title { romaji native } themes { type sequence anime { slug year title { romaji } } } } } } }`;
-  for (const q of titles) {
+  const build = extra => `query($q: String!) { search(search: $q) { songs { data {
+    title { romaji native } themes { type sequence anime { slug year ${extra} } } } } } }`;
+  const queries = [build("title { romaji native } imagesV2 { facet link }"), build("title { romaji }")];
+  const ask = async (query, q) => {
     const res = await fetch("https://graphql.animethemes.moe/", {
       method: "POST", headers: { "Content-Type": "application/json", "User-Agent": UA },
       body: JSON.stringify({ query, variables: { q } })
     });
     const json = await res.json();
     if (!res.ok || json.errors) throw new Error("animethemes_query");
+    return json;
+  };
+  for (const q of titles) {
+    const json = await ask(queries[0], q).catch(() => ask(queries[1], q));
     const out = (json.data?.search?.songs?.data || [])
       .filter(s => [s.title?.romaji, s.title?.native].some(x => x && titles.some(t => loose(x) === loose(t))))
-      .flatMap(s => (s.themes || []).filter(th => th.anime).map(th => ({
-        type: `${th.type}${th.sequence || ""}`, anime: th.anime.title?.romaji || th.anime.slug,
-        year: th.anime.year, url: `https://animethemes.moe/anime/${encodeURIComponent(th.anime.slug)}`
-      })));
+      .flatMap(s => (s.themes || []).filter(th => th.anime).map(th => {
+        const images = th.anime.imagesV2 || [];
+        return {
+          category: "アニメ", usage: `${th.type}${th.sequence || ""}`,
+          work: th.anime.title?.native || th.anime.title?.romaji || th.anime.slug, year: th.anime.year,
+          image: (images.find(x => x.facet === "SMALL_COVER") || images[0])?.link,
+          url: `https://animethemes.moe/anime/${encodeURIComponent(th.anime.slug)}`, source: "AnimeThemes"
+        };
+      }));
     if (out.length) return out.slice(0, 8);
   }
   return [];
+}
+
+/** Wikipedia の文を、作品名・分類・使われ方にまとめる。同じ作品の文は 1 件にする */
+function wikiItems(sentences, titles) {
+  const items = new Map();
+  for (const x of sentences) {
+    const work = [...x.text.matchAll(/『([^』]{1,60})』/g)].map(m => m[1])
+      .find(name => !titles.some(t => sameText(t) === sameText(name))) || "";
+    const category = /アニメ/.test(x.text) ? "アニメ" : /ドラマ/.test(x.text) ? "ドラマ" : /映画|劇場版/.test(x.text) ? "映画"
+      : /CM|コマーシャル/.test(x.text) ? "CM" : /ゲーム/.test(x.text) ? "ゲーム" : "その他";
+    const usage = [["オープニング|OP", "OP"], ["エンディング|ED", "ED"], ["挿入歌", "挿入歌"], ["劇中歌", "劇中歌"],
+      ["主題歌|主題曲", "主題歌"], ["CM", "CMソング"], ["テーマ|タイアップ", "テーマ曲"]]
+      .find(([words]) => new RegExp(words).test(x.text))?.[1] || "タイアップ";
+    const key = `${category}|${work || x.text}|${usage}`;
+    if (!items.has(key)) items.set(key, { category, usage, work, url: x.url, page: x.page, source: "Wikipedia", quotes: [] });
+    items.get(key).quotes.push(x.text);
+  }
+  return [...items.values()];
+}
+
+/** 作品の日本語版 Wikipedia 記事に画像があれば付ける（1 回の問い合わせでまとめて取得） */
+async function addWikiImages(items) {
+  const names = [...new Set(items.map(x => x.work).filter(Boolean))].slice(0, 8);
+  if (!names.length) return;
+  const res = await fetch(`https://ja.wikipedia.org/w/api.php?format=json&action=query&redirects=1&prop=pageimages&piprop=thumbnail&pithumbsize=200&titles=${encodeURIComponent(names.join("|"))}`,
+    { headers: { "User-Agent": UA } });
+  const query = (await res.json()).query || {};
+  const moved = new Map([...(query.normalized || []), ...(query.redirects || [])].map(r => [r.from, r.to]));
+  const images = new Map(Object.values(query.pages || {}).map(p => [p.title, p.thumbnail?.source]));
+  items.forEach(x => { if (x.work) x.image = images.get(moved.get(x.work) || x.work); });
 }
 
 async function handleTieup(request) {
@@ -811,9 +851,11 @@ async function handleTieup(request) {
   const latin = ok(romaji) ? [romaji] : titles.every(isLatin) ? [] : await romajiTitles(title, artist);
   const animeTitles = [...new Set([...latin, ...titles])];
   const [wiki, anime] = await Promise.allSettled([wikiTieup(titles, artist), animeTieup(animeTitles)]);
+  const fromWiki = wikiItems(wiki.value || [], titles);
+  await addWikiImages(fromWiki).catch(() => {});   // 画像が取れなくても文章は返す
   return new Response(JSON.stringify({
     success: true, searched: animeTitles,
-    wiki: wiki.value || [], anime: anime.value || [],
+    items: [...(anime.value || []), ...fromWiki],
     failed: [wiki.status === "rejected" && "Wikipedia", anime.status === "rejected" && "AnimeThemes"].filter(Boolean)
   }), corsJson());
 }

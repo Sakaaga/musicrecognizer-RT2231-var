@@ -3249,3 +3249,12 @@ body[data-tab="settings"] section:not([data-tab="settings"]) { display: none !im
 .app-tabs .app-tab:hover { background: var(--accent-light) !important; color: var(--accent) !important; }
 .app-tabs .app-tab[aria-current="page"] { background: #4f46e5 !important; color: #fff !important; }
 @media (max-width: 680px) { .app-tabs { padding-inline: 6px; gap: 2px; } .app-tabs .app-tab { font-size: 11px; padding: 8px 2px; white-space: normal; word-break: keep-all; min-width: 0; } }
+
+/* ===== v4.5.0 主題歌カード ===== */
+.tie-summary { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; font-size: 16px; background: var(--accent-light); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); }
+.tie-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.tie-card { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface); }
+.tie-card img { width: 72px; flex-shrink: 0; border-radius: var(--radius-sm); }
+.tie-card > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.tie-badge { align-self: flex-start; padding: 0 8px; border-radius: 99px; background: #4f46e5; color: #fff; font-size: 11px; font-weight: 700; }
+.tie-card summary { cursor: pointer; font-size: 12px; }

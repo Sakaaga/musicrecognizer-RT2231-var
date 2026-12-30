@@ -34,7 +34,7 @@ fetch(WORKER_URL_NEW, { cache: "no-store" })
   .then(res => res.json())
   .then(json => { if (json.error === "method_not_allowed") WORKER_URL = WORKER_URL_NEW; })
   .catch(() => {});
-const APP_VERSION = "4.4.1";
+const APP_VERSION = "4.5.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。

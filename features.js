@@ -97,6 +97,44 @@ const TF = (() => {
     }
   }
 
+  /* 要約と、分類ごとのカードを作る */
+  function renderTieup(out, items, link) {
+    out.replaceChildren();
+    const label = x => `${x.category}${x.work ? `『${x.work}』` : ""}${x.usage}`;
+    const summary = [...new Set(items.filter(x => x.work && x.category !== "サウンドトラック").map(label))].slice(0, 5);
+    if (summary.length) {
+      const box = el("div", "", "tie-summary");
+      summary.forEach(text => box.append(el("strong", text)));
+      out.append(box);
+    }
+    ["アニメ", "ドラマ", "映画", "CM", "ゲーム", "サウンドトラック", "その他"].forEach(category => {
+      const group = items.filter(x => x.category === category);
+      if (!group.length) return;
+      const grid = el("div", "", "tie-grid");
+      group.forEach(x => {
+        const card = el("div", "", "tie-card");
+        if (x.image && /^https:\/\//.test(x.image)) {
+          const img = el("img");
+          img.src = x.image; img.alt = x.work; img.loading = "lazy";
+          img.onerror = () => img.remove();
+          card.append(img);
+        }
+        const body = el("div");
+        body.append(el("span", x.usage, "tie-badge"), el("b", x.work || "作品名を判別できません"));
+        if (x.year) body.append(el("span", `${x.year}年`, "tf-note"));
+        if (x.quotes) {
+          const more = el("details");
+          more.append(el("summary", "Wikipedia の記述を見る"), ...x.quotes.map(t => el("p", t)),
+            link(`出典: Wikipedia「${x.page}」（CC BY-SA 4.0）`, x.url));
+          body.append(more);
+        } else if (x.url) body.append(link(x.source, x.url));
+        card.append(body);
+        grid.append(card);
+      });
+      out.append(el("h4", category), grid);
+    });
+  }
+
   /* 主題歌・OP/ED・劇中歌の情報を表示する */
   async function loadTieup(shown, original, btn, out, my, romaji) {
     btn.disabled = true;
@@ -112,15 +150,13 @@ const TF = (() => {
       if (!json.success) throw new Error(json.error);
       const albums = [...new Set((_cacheGet("mb", original.title, original.artist)?.releases || [])
         .map(r => r.title).filter(x => /soundtrack|サウンドトラック|\bOST\b/i.test(x || "")))];
-      out.replaceChildren();
-      json.anime.forEach(a => out.append(link(`アニメ ${a.type}：${a.anime}${a.year ? `（${a.year}）` : ""}`, a.url)));
-      json.wiki.forEach(w => out.append(el("p", w.text), link(`出典: Wikipedia「${w.page}」（CC BY-SA 4.0）`, w.url)));
-      albums.forEach(x => out.append(el("p", `収録サウンドトラック: ${x}`)));
-      if (!out.childElementCount) out.textContent = "情報が見つかりませんでした（使われていないとは限りません）";
+      const items = [...json.items, ...albums.map(x => ({ category: "サウンドトラック", usage: "収録", work: x, source: "MusicBrainz" }))];
+      renderTieup(out, items, link);
+      if (!items.length) out.textContent = "情報が見つかりませんでした（使われていないとは限りません）";
       if (json.failed.length) out.append(el("p", `取得できなかった情報源: ${json.failed.join("、")}`, "tf-note"));
-      else out.append(el("p", "自動で集めた情報です。同名の別の曲が混ざることがあります。", "tf-note"));
+      else out.append(el("p", "自動で集めて分類した情報です。同名の別の曲や、誤った分類が混ざることがあります。", "tf-note"));
       // アニメが見つからないときは、ローマ字の曲名を入れて調べ直せる
-      if (!json.anime.length) {
+      if (!json.items.some(x => x.source === "AnimeThemes")) {
         const input = el("input");
         input.type = "text";
         input.placeholder = "ローマ字の曲名（例: Gurenge）";
