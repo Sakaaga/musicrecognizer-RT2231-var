@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.4.0";
+const WORKER_VERSION = "4.4.1";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -728,6 +728,56 @@ async function wikiTieup(titles, artist) {
   return out.slice(0, 6);
 }
 
+/* AnimeThemes の曲名はローマ字・英語が中心なので、日本語の曲名には候補を集める */
+const isLatin = v => /^[\u0020-\u024F\u2018-\u201D\u2026\u301C\uFF01-\uFF5E☆★♪・]+$/.test(v || "") && /[A-Za-z]/.test(v);
+// 長音の書き方（Yūsha / Yuusha / Yusha など）や記号の違いを無視して比べる
+const loose = v => sameText(String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")).replace(/ou|oo/g, "o").replace(/uu/g, "u");
+
+/** かなだけの曲名をヘボン式ローマ字にする。漢字を含む場合は読みが分からないので null */
+function kanaToRomaji(text) {
+  const s = String(text).normalize("NFKC").replace(/[ァ-ヶ]/g, c => String.fromCharCode(c.charCodeAt(0) - 0x60));
+  if (!/^[ぁ-ゖー\s!?]+$/.test(s)) return null;
+  const kana = "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽ";
+  const roma = "a i u e o ka ki ku ke ko sa shi su se so ta chi tsu te to na ni nu ne no ha hi fu he ho ma mi mu me mo ya yu yo ra ri ru re ro wa wo n ga gi gu ge go za ji zu ze zo da ji zu de do ba bi bu be bo pa pi pu pe po".split(" ");
+  const small = { "ゃ": "ya", "ゅ": "yu", "ょ": "yo", "ぁ": "a", "ぃ": "i", "ぅ": "u", "ぇ": "e", "ぉ": "o" };
+  let out = "", double = false;
+  for (const c of s) {
+    if (c === "っ") { double = true; continue; }
+    if (small[c]) {
+      // きゃ → kya、しゃ → sha、ふぁ → fa
+      const y = "ゃゅょ".includes(c);
+      out = /(sh|ch|j)i$/.test(out) && y ? out.slice(0, -1) + small[c][1] : out.slice(0, -1) + small[c];
+      continue;
+    }
+    const i = kana.indexOf(c);
+    const r = i >= 0 ? roma[i] : c === "ー" ? out.slice(-1) : c;
+    out += double ? r[0] + r : r;
+    double = false;
+  }
+  return out;
+}
+
+/** ローマ字・英語の曲名の候補。取得できない情報源は飛ばす */
+async function romajiTitles(title, artist) {
+  const found = [kanaToRomaji(title)];
+  const itunes = async path => (await (await fetch(`https://itunes.apple.com/${path}`, { headers: { "User-Agent": UA } })).json()).results || [];
+  // Apple の同じ曲（同じ ID）を米国ストアで引くと、ローマ字や英語の曲名になることが多い
+  try {
+    const jp = await itunes(`search?country=JP&lang=ja_jp&media=music&entity=song&limit=5&term=${encodeURIComponent(`${title} ${artist}`)}`);
+    const hit = jp.find(t => sameText(t.trackName).startsWith(sameText(title)));
+    if (hit) found.push(...(await itunes(`lookup?country=US&lang=en_us&id=${hit.trackId}`)).map(t => t.trackName));
+  } catch { /* 次の情報源へ */ }
+  // MusicBrainz の作品に登録された別名
+  try {
+    const q = encodeURIComponent(`work:"${mbEscape(title)}"`);
+    const works = (await mbFetch(`${MB_BASE}/work?query=${q}&fmt=json&limit=5`)).json?.works || [];
+    works.filter(x => sameText(x.title) === sameText(title))
+      .forEach(x => found.push(...(x.aliases || []).map(a => a.name)));
+  } catch { /* 次の情報源へ */ }
+  // 「- From THE FIRST TAKE」などの付け足しは除く
+  return [...new Set(found.filter(isLatin).map(v => v.replace(/\s*(\(.*?\)|\[.*?\]| - .*)$/, "").trim()).filter(Boolean))].slice(0, 4);
+}
+
 async function animeTieup(titles) {
   const query = `query($q: String!) { search(search: $q) { songs { data {
     title { romaji native } themes { type sequence anime { slug year title { romaji } } } } } } }`;
@@ -739,7 +789,7 @@ async function animeTieup(titles) {
     const json = await res.json();
     if (!res.ok || json.errors) throw new Error("animethemes_query");
     const out = (json.data?.search?.songs?.data || [])
-      .filter(s => [s.title?.romaji, s.title?.native].some(x => titles.some(t => sameText(x) === sameText(t))))
+      .filter(s => [s.title?.romaji, s.title?.native].some(x => x && titles.some(t => loose(x) === loose(t))))
       .flatMap(s => (s.themes || []).filter(th => th.anime).map(th => ({
         type: `${th.type}${th.sequence || ""}`, anime: th.anime.title?.romaji || th.anime.slug,
         year: th.anime.year, url: `https://animethemes.moe/anime/${encodeURIComponent(th.anime.slug)}`
@@ -753,13 +803,16 @@ async function handleTieup(request) {
   if (request.method !== "POST") return jsonError("method_not_allowed");
   let body;
   try { body = await request.json(); } catch { return jsonError("invalid_json"); }
-  const { title, artist, alt_title } = body;
+  const { title, artist, alt_title, romaji } = body;
   const ok = v => typeof v === "string" && v.length > 0 && v.length <= 200;
   if (!ok(title) || !ok(artist)) return jsonError("missing_params");
   const titles = [...new Set([title, alt_title].filter(ok))];
-  const [wiki, anime] = await Promise.allSettled([wikiTieup(titles, artist), animeTieup(titles)]);
+  // 手入力のローマ字があれば最優先。日本語の曲名は候補を自動で集める
+  const latin = ok(romaji) ? [romaji] : titles.every(isLatin) ? [] : await romajiTitles(title, artist);
+  const animeTitles = [...new Set([...latin, ...titles])];
+  const [wiki, anime] = await Promise.allSettled([wikiTieup(titles, artist), animeTieup(animeTitles)]);
   return new Response(JSON.stringify({
-    success: true,
+    success: true, searched: animeTitles,
     wiki: wiki.value || [], anime: anime.value || [],
     failed: [wiki.status === "rejected" && "Wikipedia", anime.status === "rejected" && "AnimeThemes"].filter(Boolean)
   }), corsJson());

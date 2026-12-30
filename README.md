@@ -1,4 +1,4 @@
-# 🎵 Trackora `v4.4.0`
+# 🎵 Trackora `v4.4.1`
 
 ブラウザだけで完結する楽曲識別 Web アプリ。  
 Vercel（フロントエンド）+ Cloudflare Workers（API プロキシ）+ Cloudflare D1（クラウド同期）で動作します。 
@@ -829,6 +829,7 @@ Worker は CORS ヘッダーを付与することで、ブラウザから直接�
 | **v4.2.5** | API の URL を `trackora-api.sakaaga.cc` に変更（応答を確認できるまでは旧 URL を使う）。WAF の手順を無料プランの条件に合わせて修正。 |
 | **v4.3.0** | 曲名検索、主題歌・OP/ED・劇中歌の確認（`POST /tieup`）、Spotify リンクの MusicBrainz 参照を追加。仕様は [docs/spec-v4.3.0.md](docs/spec-v4.3.0.md)。 |
 | **v4.4.0** | 曲名検索を「検索」タブに分離。主題歌の欄を認識結果の下に独立。タブにカーソルを合わせると文字が読めない不具合を修正。 |
+| **v4.4.1** | AnimeThemes が日本語の曲名でヒットしない不具合を修正。ローマ字の候補（Apple 米国ストア・MusicBrainz の別名・かな変換）で検索し、手入力でも調べ直せるようにした。 |
 
 ---
 

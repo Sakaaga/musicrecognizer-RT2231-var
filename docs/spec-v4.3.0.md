@@ -15,3 +15,6 @@ ACRCloud の曲 ID → MusicBrainz の録音に登録された Spotify の URL �
 | MusicBrainz | 録音を収録したサウンドトラック名を表示 | 登録がある範囲 |
 
 Worker `POST /tieup`（1 IP あたり 1 分 10 回・1 日 100 回）。
+
+## v4.4.1
+AnimeThemes はローマ字の曲名で検索する。候補は Apple 米国ストアの同じ曲、MusicBrainz の作品の別名、かな→ローマ字変換の順に集め、手入力があれば最優先にする。漢字の読みは変換できない。

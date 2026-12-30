@@ -98,14 +98,14 @@ const TF = (() => {
   }
 
   /* 主題歌・OP/ED・劇中歌の情報を表示する */
-  async function loadTieup(shown, original, btn, out, my) {
+  async function loadTieup(shown, original, btn, out, my, romaji) {
     btn.disabled = true;
     out.textContent = "調べています…";
     const link = (text, href) => { const a = el("a", text); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; };
     try {
       const res = await fetch(`${WORKER_URL}tieup`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: shown.title, artist: shown.artist, alt_title: original.title })
+        body: JSON.stringify({ title: shown.title, artist: shown.artist, alt_title: original.title, romaji })
       });
       const json = await res.json();
       if (my !== seq) return;
@@ -119,6 +119,16 @@ const TF = (() => {
       if (!out.childElementCount) out.textContent = "情報が見つかりませんでした（使われていないとは限りません）";
       if (json.failed.length) out.append(el("p", `取得できなかった情報源: ${json.failed.join("、")}`, "tf-note"));
       else out.append(el("p", "自動で集めた情報です。同名の別の曲が混ざることがあります。", "tf-note"));
+      // アニメが見つからないときは、ローマ字の曲名を入れて調べ直せる
+      if (!json.anime.length) {
+        const input = el("input");
+        input.type = "text";
+        input.placeholder = "ローマ字の曲名（例: Gurenge）";
+        input.setAttribute("aria-label", "ローマ字の曲名");
+        const again = el("button", "この表記でアニメを調べ直す", "secondary small");
+        again.onclick = () => { if (input.value.trim()) loadTieup(shown, original, btn, out, my, input.value.trim()); };
+        out.append(el("p", `AnimeThemes で調べた曲名: ${(json.searched || []).join(" / ")}`, "tf-note"), input, again);
+      }
     } catch {
       if (my !== seq) return;
       out.textContent = "取得できませんでした。時間をおいて試してください";
