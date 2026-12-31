@@ -34,7 +34,7 @@ fetch(WORKER_URL_NEW, { cache: "no-store" })
   .then(res => res.json())
   .then(json => { if (json.error === "method_not_allowed") WORKER_URL = WORKER_URL_NEW; })
   .catch(() => {});
-const APP_VERSION = "4.5.1";
+const APP_VERSION = "4.6.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -1002,6 +1002,7 @@ function renderCandidateCard(m, i, conf, artist) {
     ${isrcUpcHtml}
     ${buildStreamingLinks(m.title, artist, streamId, m)}
     <button class="share-card-btn" onclick="openShareCardModal(this.closest('.candidate-card'))">🖼️ シェアカードを作成</button>
+    ${m.fromSearch ? `<button class="share-card-btn" onclick="Library.add(this.closest('.candidate-card').dataset.title, this.closest('.candidate-card').dataset.artist, this)">➕ ライブラリに追加</button>` : ""}
     ${i > 0 ? `<button class="cand-activate-btn" onclick="activateCandidateByIndex(${i})">この候補を使う →</button>` : ''}
   </div>`;
 
@@ -1857,13 +1858,8 @@ function loadHistory(searchTerm = "") {
       const item = cursor.value;
       // ⭐フィルター
       if (historyShowStarredOnly && !item.starred) { cursor.continue(); return; }
-      // テキスト検索
-      if (searchTerm) {
-        const s = searchTerm.toLowerCase();
-        if (!item.title?.toLowerCase().includes(s) && !item.artist?.toLowerCase().includes(s)) {
-          cursor.continue(); return;
-        }
-      }
+      // テキスト検索（タグ・フォルダ・メモを含む）とフォルダ絞り込み
+      if (!Library.matches(item, searchTerm)) { cursor.continue(); return; }
       // 日付フィルター
       if (item.time < dateFromMs || item.time > dateToMs) { cursor.continue(); return; }
       // 信頼度フィルター
@@ -1916,7 +1912,7 @@ function displayHistoryItems(items) {
     infoDiv.innerHTML = `
       <div class="history-item-title">${escapeHtml(item.title)}</div>
       <div class="history-item-artist">${escapeHtml(item.artist)}</div>
-      <div class="history-item-meta">📅 ${dateStr} • 🎯 ${item.confidence}%</div>
+      <div class="history-item-meta">📅 ${dateStr} • 🎯 ${item.confidence == null ? "検索から追加" : `${item.confidence}%`}</div>
     `;
     infoDiv.onclick = () => loadHistoryItem(item.id);
 
@@ -1937,6 +1933,7 @@ function displayHistoryItems(items) {
     itemDiv.appendChild(starBtn);
     itemDiv.appendChild(deleteBtn);
     historyArea.appendChild(itemDiv);
+    Library.decorate(itemDiv, item);
   });
 }
 
@@ -2144,7 +2141,10 @@ function _exportAsJson(items) {
     artist:     it.artist || "",
     confidence: it.confidence ?? 0,
     time:       new Date(it.time).toISOString(),
-    starred:    !!it.starred
+    starred:    !!it.starred,
+    folder:     it.folder || "",
+    tags:       it.tags || [],
+    memo:       it.memo || ""
   }));
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
   const url  = URL.createObjectURL(blob);

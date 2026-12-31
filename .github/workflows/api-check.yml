@@ -1,0 +1,15 @@
+# 本番 API の独自ドメインが応答するかを確認する（push と週 1 回）
+name: API check
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 0 * * 1"
+  workflow_dispatch:
+permissions: {}
+jobs:
+  api:
+    name: Production API domain
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -sS -m 30 https://trackora-api.sakaaga.cc/ | tee /dev/stderr | grep -q method_not_allowed

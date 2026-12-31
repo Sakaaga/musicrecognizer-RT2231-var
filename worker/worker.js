@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.5.1";
+const WORKER_VERSION = "4.6.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -86,9 +86,12 @@ const MAX_AUDIO_BYTES = 1_000_000;   // 画面側の送信上限（900KB）に�
 // パスごとの上限 [1分, 1日]。同じ IP アドレス単位
 const LIMITS = { "/": [40, 400], "/youtube": [20, 100], "/cloud/sync": [60, 1000], "/tieup": [10, 100] };
 
+const DEFAULT_LIMIT = [60, 2000];      // 上記以外の POST
+const MAX_JSON_BYTES = 20_000;         // 音声以外の本文の上限
+
 /** D1 に回数を記録し、上限を超えたら true。IP はそのまま保存せずハッシュにする。D1 が使えない場合は制限しない */
 async function isRateLimited(request, env, path) {
-  const limit = LIMITS[path];
+  const limit = LIMITS[path] || DEFAULT_LIMIT;
   const ip = request.headers.get("CF-Connecting-IP");
   if (!limit || !ip || !env.DB) return false;
   try {
@@ -133,6 +136,7 @@ async function guard(request, env) {
     ? new Response(JSON.stringify({ success: false, error, acr: { status: { code, msg: error } } }), corsJson())
     : jsonError(error);
   if (path === "/" && Number(request.headers.get("Content-Length") || 0) > MAX_AUDIO_BYTES) return reject("file_too_large", 2004);
+  if (path !== "/" && Number(request.headers.get("Content-Length") || 0) > MAX_JSON_BYTES) return reject("body_too_large");
   if (await isRateLimited(request, env, path)) return reject("rate_limited", 3003);
   return null;
 }
@@ -974,7 +978,7 @@ async function handleYouTube(request, env) {
         success: false,
         error: "youtube_exception",
         detail: error.message,
-        _debug: { upstream_call: { duration_ms: Date.now() - ytCallAt }, upstream_response: { error: error.message } }
+        _debug: { upstream_call: { duration_ms: Date.now() - ytCallAt }, upstream_response: { error: "internal_error" } }
       }),
       corsJson()
     );
@@ -1068,7 +1072,7 @@ async function handleWikipedia(request) {
   } catch (error) {
     return new Response(JSON.stringify({ success: false, error: "wikipedia_error",
       _debug: { upstream_call: { wikidata_id, artist, duration_ms: Date.now() - callAt },
-                upstream_response: { error: error.message } } }), corsJson());
+                upstream_response: { error: "internal_error" } } }), corsJson());
   }
 }
 
@@ -1194,7 +1198,7 @@ async function handleCloudHistory(request, env) {
       corsJson()
     );
   } catch (err) {
-    return new Response(JSON.stringify({ success: false, error: err.message }), corsJson());
+    return new Response(JSON.stringify({ success: false, error: "internal_error" }), corsJson());
   }
 }
 
@@ -1228,7 +1232,7 @@ async function handleCloudUserRanking(request, env) {
       corsJson()
     );
   } catch (err) {
-    return new Response(JSON.stringify({ success: false, error: err.message }), corsJson());
+    return new Response(JSON.stringify({ success: false, error: "internal_error" }), corsJson());
   }
 }
 

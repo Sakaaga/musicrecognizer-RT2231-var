@@ -1,3 +1,5 @@
 worker/
 .github/
 SECURITY.md
+
+tests
