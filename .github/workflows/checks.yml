@@ -54,6 +54,10 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-      - run: node --test tests/worker.test.mjs
+      - run: node --test tests/worker.test.mjs || { echo "::error::worker test failed"; exit 1; }
       - run: pip install playwright==1.55.0 && playwright install --with-deps chromium
-      - run: python tests/e2e.py
+      - run: |
+          python tests/e2e.py > e2e.log 2>&1 && exit 0
+          cat e2e.log
+          echo "::error::$(grep -v '^ ' e2e.log | tail -n 6 | tr '\n' ' ' | cut -c1-600)"
+          exit 1

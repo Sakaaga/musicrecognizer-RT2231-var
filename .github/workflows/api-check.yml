@@ -12,4 +12,9 @@ jobs:
     name: Production API domain
     runs-on: ubuntu-latest
     steps:
-      - run: curl -sS -m 30 https://trackora-api.sakaaga.cc/ | tee /dev/stderr | grep -q method_not_allowed
+      # 失敗したときは、状態コードと応答の先頭を注記に出して原因を分かるようにする
+      - run: |
+          code=$(curl -sS -m 30 -o body.txt -w '%{http_code}' https://trackora-api.sakaaga.cc/ 2>err.txt || true)
+          grep -q method_not_allowed body.txt && exit 0
+          echo "::error::HTTP $code / $(tr '\n' ' ' < err.txt | cut -c1-150) / $(tr '\n' ' ' < body.txt | cut -c1-150)"
+          exit 1
