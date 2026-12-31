@@ -1,5 +1,6 @@
 {
   "rewrites": [
+    { "source": "/s/:id", "destination": "/share.html" },
     {
       "source": "/app",
       "destination": "/app.html"

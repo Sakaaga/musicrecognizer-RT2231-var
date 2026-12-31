@@ -19,6 +19,10 @@ def mock(route):
         return route.fulfill(content_type="text/javascript", body=f"{cb}({json.dumps(hit)})")
     if "workers.dev/" in url or "trackora-api" in url:
         data = {"success": False}
+        if url.endswith("/share/create"):
+            data = {"success": True, "id": "a" * 32, "token": "t", "expires": 4102444800}
+        if url.endswith("/share"):
+            data = {"success": True, "title": "<img src=x onerror=window.xss=1>", "expires": 4102444800, "items": [{"title": "曲", "artist": "人"}]}
         if url.endswith("/") and route.request.method == "POST":
             data = {"success": True, "acr": {"status": {"code": 0}, "metadata": {"music": [
                 {"title": "テスト曲", "artists": [{"name": "テスト歌手"}], "score": 90}]}}}
@@ -69,6 +73,15 @@ try:
         page.wait_for_timeout(500)
         assert page.locator(".history-item").count() == 1, "タグで検索できる"
         assert page.evaluate("!window.xss"), "メモは HTML として実行しない"
+        page.fill("#historySearch", "")
+        page.select_option("#folderFilter", "お気に入り夏")
+        page.click("#shareFolderBtn")
+        page.click(".share-dialog button:text-is('公開する')")
+        page.wait_for_selector("text=公開しました")
+        assert page.evaluate("JSON.parse(localStorage.getItem('shares')).length") == 1
+        page.goto("http://localhost:8765/share.html")
+        page.wait_for_selector("#items li")
+        assert page.evaluate("!window.xss"), "共有ページの名前は HTML として実行しない"
         assert not errors, errors
         browser.close()
     print("OK")

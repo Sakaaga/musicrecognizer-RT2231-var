@@ -1,4 +1,4 @@
-# 🎵 Trackora `v4.6.1`
+# 🎵 Trackora `v4.7.0`
 
 登録なしで曲がわかる Web アプリ。[アプリ](https://trackora.sakaaga.cc/app) ／ [利用規約](https://trackora.sakaaga.cc/terms.html) ／ [プライバシーポリシー](https://trackora.sakaaga.cc/privacy.html)
 
@@ -7,12 +7,14 @@
 - MusicBrainz の詳細、YouTube（歌詞・カラオケ・歌ってみた・弾いてみた）、試聴、主題歌・OP/ED の確認
 - ライブラリ（履歴・お気に入り・フォルダ・タグ・メモ・書き出し・クラウド同期）
 - 長い音声からのセットリスト作成
+- 曲・フォルダ・セットリストの共有ページ（90日、延長可）
 
 ## 構成
 | ファイル | 内容 |
 |---|---|
 | `index.html` `lp.css` | ランディングページ |
 | `app.html` `style.css` | アプリの画面（URL は `/app`） |
+| `share.js` `share.html` `share-view.js` | 共有ページ |
 | `main.js` | 認識・表示・履歴の中心 |
 | `features.js` `search.js` `library.js` `setlist.js` `tabs.js` | クレジットと主題歌、曲名検索、ライブラリ、セットリスト、タブ |
 | `worker/worker.js` | Cloudflare Worker（API の中継、D1） |

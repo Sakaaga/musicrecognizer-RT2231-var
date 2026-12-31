@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "4.6.1"
+      "softwareVersion": "4.7.0"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v4.6.1</span>
+        <span class="version-badge">v4.7.0</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -258,6 +258,7 @@
           <textarea id="slResult" class="tf-credit" rows="10" aria-label="セットリスト（編集できます）"></textarea>
           <button id="slCopy" class="secondary small">📋 概要欄用にコピー</button>
           <button id="slCsv" class="secondary small">📥 CSV を保存</button>
+          <button id="shareSetlistBtn" class="secondary small">🔗 共有ページを作る</button>
         </div>
       </section>
 
@@ -325,6 +326,7 @@
           <span id="cloudSyncIndicator" class="sync-indicator" style="display:none;"></span>
         </h3>
         <div class="history-controls">
+          <button id="shareFolderBtn" class="secondary small">🔗 フォルダを共有</button>
           <select id="folderFilter" class="af-input" aria-label="フォルダで絞り込み"><option value="">すべてのフォルダ</option></select>
           <input type="text" id="historySearch" placeholder="曲名・アーティストで検索..." />
           <button id="starFilterBtn" class="secondary small">☆ お気に入り <span id="starBadge" class="star-badge" style="display:none;"></span></button>
@@ -378,6 +380,12 @@
         <label class="tf-note"><input type="checkbox" id="tfSync" /> クラウド同期を使う（任意。オンにすると認識した曲を保存し、別の端末でも復元できます）</label>
           <button id="cloudDeleteBtn" class="secondary small">🗑 クラウドの履歴を削除</button>
         <button id="cloudSyncBtn" class="secondary small cloud-restore-btn" onclick="openCloudSyncModal()">☁️ クラウド同期</button>
+      </section>
+
+      <section data-tab="settings">
+        <h3>🔗 作った共有ページ</h3>
+        <p class="tf-note">削除と延長はこの端末からできます。ブラウザのデータを消すと操作できなくなります。</p>
+        <div id="shareList"></div>
       </section>
 
       <section data-tab="settings" id="debugSection">
@@ -576,6 +584,7 @@
     <script src="./tabs.js" defer></script>
     <script src="./search.js" defer></script>
     <script src="./library.js" defer></script>
+    <script src="./share.js" defer></script>
     <!-- Service Worker 登録（オフライン対応） -->
     <script>
       if ('serviceWorker' in navigator) {

@@ -42,3 +42,26 @@ test("回数制限", async () => {
   for (let i = 0; i < 61; i++) last = await post("/cloud/sync", sync, { "CF-Connecting-IP": "192.0.2.1" });
   assert.equal(last.error, "rate_limited");
 });
+
+test("共有ページ: 作成・表示・延長・削除とトークン確認", async () => {
+  const rows = new Map();
+  const db = { prepare: sql => ({
+    a: [], bind(...x) { this.a = x; return this; },
+    async run() {
+      if (sql.startsWith("INSERT INTO shares")) { const [id, title, data, token_hash, expires] = this.a; rows.set(id, { title, data, token_hash, expires }); }
+      if (sql.startsWith("UPDATE shares")) rows.get(this.a[1]).expires = this.a[0];
+      if (sql.startsWith("DELETE FROM shares WHERE id")) rows.delete(this.a[0]);
+      return {};
+    },
+    async first() { return rows.get(this.a[0]) || null; }
+  }) };
+  const call = async (path, body) =>
+    (await worker.fetch(new Request(`https://x${path}`, { method: "POST", body: JSON.stringify(body) }), { DB: db }, {})).json();
+  const made = await call("/share/create", { kind: "track", title: "t", items: [{ title: "曲", artist: "人", secret: "x" }] });
+  assert.equal(made.success, true);
+  assert.deepEqual((await call("/share", { id: made.id })).items, [{ title: "曲", artist: "人" }]);
+  assert.equal((await call("/share/delete", { id: made.id, token: "wrong" })).error, "forbidden");
+  assert.ok((await call("/share/extend", { id: made.id, token: made.token })).expires > made.expires);
+  assert.equal((await call("/share/delete", { id: made.id, token: made.token })).success, true);
+  assert.equal((await call("/share", { id: made.id })).error, "not_found");
+});

@@ -3262,3 +3262,9 @@ body[data-tab="settings"] section:not([data-tab="settings"]) { display: none !im
 /* ===== v4.6.0 ライブラリ ===== */
 .lib-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 10px; margin-bottom: 8px; border: 1px solid var(--border); border-radius: var(--radius-md); }
 .lib-edit { flex-shrink: 0; margin-left: 4px; }
+
+/* ===== v4.7.0 共有ページ ===== */
+.share-dialog { width: min(480px, 92vw); max-height: 80vh; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-base); color: var(--txt-primary); }
+.share-dialog a { display: block; overflow-wrap: anywhere; margin-bottom: 8px; }
+.share-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; }
+.share-row a { flex: 1; min-width: 180px; }

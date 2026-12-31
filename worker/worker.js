@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.6.1";
+const WORKER_VERSION = "4.7.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -84,7 +84,7 @@ const UA = `Trackora/${WORKER_VERSION} (https://github.com/Sakaaga)`;
 const ALLOWED_ORIGIN = /^(https:\/\/trackora\.sakaaga\.cc|https:\/\/musicrecognizer-rt2231-var[a-z0-9-]*\.vercel\.app|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)$/;
 const MAX_AUDIO_BYTES = 1_000_000;   // 画面側の送信上限（900KB）に余裕を加えた値
 // パスごとの上限 [1分, 1日]。同じ IP アドレス単位
-const LIMITS = { "/": [40, 400], "/youtube": [20, 100], "/cloud/sync": [60, 1000], "/tieup": [10, 100] };
+const LIMITS = { "/": [40, 400], "/youtube": [20, 100], "/cloud/sync": [60, 1000], "/tieup": [10, 100], "/share/create": [5, 30] };
 
 const DEFAULT_LIMIT = [60, 2000];      // 上記以外の POST
 const MAX_JSON_BYTES = 20_000;         // 音声以外の本文の上限
@@ -136,7 +136,7 @@ async function guard(request, env) {
     ? new Response(JSON.stringify({ success: false, error, acr: { status: { code, msg: error } } }), corsJson())
     : jsonError(error);
   if (path === "/" && Number(request.headers.get("Content-Length") || 0) > MAX_AUDIO_BYTES) return reject("file_too_large", 2004);
-  if (path !== "/" && Number(request.headers.get("Content-Length") || 0) > MAX_JSON_BYTES) return reject("body_too_large");
+  if (path !== "/" && Number(request.headers.get("Content-Length") || 0) > (path === "/share/create" ? 200_000 : MAX_JSON_BYTES)) return reject("body_too_large");
   if (await isRateLimited(request, env, path)) return reject("rate_limited", 3003);
   return null;
 }
@@ -182,6 +182,10 @@ async function handleRequest(request, env) {
     }
 
     // YouTube検索
+    if (url.pathname === "/share" || url.pathname.startsWith("/share/")) {
+      return handleShare(request, env, url.pathname);
+    }
+
     if (url.pathname === "/tieup") {
       return handleTieup(request);
     }
@@ -862,6 +866,63 @@ async function handleTieup(request) {
     items: [...(anime.value || []), ...fromWiki],
     failed: [wiki.status === "rejected" && "Wikipedia", anime.status === "rejected" && "AnimeThemes"].filter(Boolean)
   }), corsJson());
+}
+
+/* ========= 共有ページ（POST /share, /share/create, /share/extend, /share/delete） =========
+ * 期限は 90 日。延長は 30 日ずつで、残りは最大 180 日。削除用トークンはハッシュだけ保存する */
+const DAY = 86400;
+async function sha256(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function handleShare(request, env, path) {
+  if (request.method !== "POST") return jsonError("method_not_allowed");
+  if (!env.DB) return jsonError("d1_not_bound");
+  let body;
+  try { body = await request.json(); } catch { return jsonError("invalid_json"); }
+  const ok = data => new Response(JSON.stringify({ success: true, ...data }), corsJson());
+  const now = Math.floor(Date.now() / 1000);
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, title TEXT NOT NULL, data TEXT NOT NULL, token_hash TEXT NOT NULL, expires INTEGER NOT NULL)").run();
+    if (path === "/share/create") {
+      const text = (v, max) => typeof v === "string" && v.length <= max;
+      const { kind, title, items } = body;
+      if (!["track", "folder", "setlist"].includes(kind) || !text(title, 100) || !title ||
+          !Array.isArray(items) || !items.length || items.length > 300) return jsonError("invalid_params");
+      // 決めた項目だけを保存する
+      const clean = [];
+      for (const x of items) {
+        if (!x || !text(x.title, 200) || !x.title || !text(x.artist, 200) ||
+            (x.time != null && !text(x.time, 10)) || (x.memo != null && !text(x.memo, 200))) return jsonError("invalid_params");
+        clean.push({ title: x.title, artist: x.artist, time: x.time || undefined, memo: x.memo || undefined });
+      }
+      const id = crypto.randomUUID().replace(/-/g, "");
+      const token = crypto.randomUUID();
+      const expires = now + 90 * DAY;
+      await env.DB.prepare("DELETE FROM shares WHERE expires < ?").bind(now).run();
+      await env.DB.prepare("INSERT INTO shares (id, title, data, token_hash, expires) VALUES (?, ?, ?, ?, ?)")
+        .bind(id, title, JSON.stringify(clean), await sha256(token), expires).run();
+      return ok({ id, token, expires });
+    }
+    if (typeof body.id !== "string" || !/^[0-9a-f]{32}$/.test(body.id)) return jsonError("not_found");
+    const row = await env.DB.prepare("SELECT title, data, token_hash, expires FROM shares WHERE id = ?").bind(body.id).first();
+    if (!row || row.expires < now) return jsonError("not_found");
+    if (path === "/share") return ok({ title: row.title, items: JSON.parse(row.data), expires: row.expires });
+    if (typeof body.token !== "string" || await sha256(body.token) !== row.token_hash) return jsonError("forbidden");
+    if (path === "/share/delete") {
+      await env.DB.prepare("DELETE FROM shares WHERE id = ?").bind(body.id).run();
+      return ok({});
+    }
+    if (path === "/share/extend") {
+      const expires = Math.min(row.expires + 30 * DAY, now + 180 * DAY);
+      await env.DB.prepare("UPDATE shares SET expires = ? WHERE id = ?").bind(expires, body.id).run();
+      return ok({ expires });
+    }
+    return jsonError("not_found");
+  } catch {
+    return jsonError("share_failed");
+  }
 }
 
 async function handleYouTube(request, env) {

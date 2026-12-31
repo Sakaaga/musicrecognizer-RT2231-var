@@ -94,7 +94,9 @@ const TF = (() => {
     const details = el("details", "", "tf-details");
     details.append(el("summary", "📝 クレジット"), credit, copy,
       el("p", "概要欄用の下書きです。曲の利用許諾にはなりません。", "tf-note"));
-    card.append(jaLine, details);
+    const share = el("button", "🔗 共有ページを作る", "secondary small");
+    share.onclick = () => { const n = name(); Share.open("track", n.title, [n]); };
+    card.append(jaLine, details, share);
     const tie = el("button", "📺 主題歌・OP/EDを調べる", "secondary small");
     const tieOut = el("div", "", "tf-tieup");
     tie.onclick = () => loadTieup(name(), t, tie, tieOut, my);
