@@ -25,16 +25,9 @@ window.addEventListener('unhandledrejection', function(e) {
 
 
 /* ========= 設定 ========= */
-// API は独自ドメインを使う。ドメインの割り当て前でも動くように、応答を確認できるまでは旧 URL を使う
-// （割り当てを確認した後の版で旧 URL は削除する。それまで workers.dev は無効にしない）
-const WORKER_URL_NEW = "https://trackora-api.sakaaga.cc/";
-let WORKER_URL = "https://acrcloud.shirokuma0822.workers.dev/";
-// Worker は GET / に method_not_allowed を返す。この応答を確認できた場合だけ切り替える
-fetch(WORKER_URL_NEW, { cache: "no-store" })
-  .then(res => res.json())
-  .then(json => { if (json.error === "method_not_allowed") WORKER_URL = WORKER_URL_NEW; })
-  .catch(() => {});
-const APP_VERSION = "4.6.0";
+// API は独自ドメインだけを使う（workers.dev は v4.6.1 で無効化）
+const WORKER_URL = "https://trackora-api.sakaaga.cc/";
+const APP_VERSION = "4.6.1";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
