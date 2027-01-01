@@ -124,7 +124,7 @@
       },
       "codeRepository": "https://github.com/Sakaaga/musicrecognizer-RT2231-var",
       "license": "https://github.com/Sakaaga/musicrecognizer-RT2231-var/blob/main/LICENSE",
-      "softwareVersion": "4.7.0"
+      "softwareVersion": "4.7.1"
     }
     </script>
   </head>
@@ -138,7 +138,7 @@
     <div class="container">
       <h1>
         🎵 Trackora
-        <span class="version-badge">v4.7.0</span>
+        <span class="version-badge">v4.7.1</span>
         <a href="https://trackora.instatus.com" target="_blank" rel="noopener" class="status-badge-link" title="サービスステータス">
           <iframe
             src="https://trackora.instatus.com/embed-status/b665524c/dark-md"
@@ -167,7 +167,7 @@
           <span class="drop-main">ここにファイルをドロップ</span>
           <span class="drop-sub">または <span class="drop-link">クリックして選択</span></span>
           <span class="drop-hint">音声・動画ファイル対応</span>
-          <input type="file" id="fileInput" accept="audio/*,video/*" />
+          <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.mp4,.mov,.webm" />
         </label>
         <div id="selectedFileInfo" class="selected-file-info" style="display:none;"></div>
         <button id="fileSend">判定</button>
@@ -242,7 +242,7 @@
       <section data-tab="setlist">
         <h3>📜 セットリスト作成</h3>
         <p class="tf-note">長い音声・動画（500MB・3時間まで）から、時刻付きの曲一覧を作ります。10秒ずつ切り出して送ります。</p>
-        <input type="file" id="slFile" accept="audio/*,video/*" />
+        <input type="file" id="slFile" accept="audio/*,video/*,.mp3,.m4a,.aac,.wav,.ogg,.flac,.mp4,.mov,.webm" />
         <div class="input-group">
           <label for="slStep">調べる間隔:</label>
           <select id="slStep">

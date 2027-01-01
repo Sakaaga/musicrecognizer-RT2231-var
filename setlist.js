@@ -44,11 +44,7 @@
     $("slOutput").style.display = rows.length ? "" : "none";
   }
 
-  async function decode(file) {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: RATE });
-    try { return await ctx.decodeAudioData(await file.arrayBuffer()); }
-    finally { ctx.close(); }
-  }
+  const decode = async file => decodeAudio(await file.arrayBuffer(), RATE);   // main.js の共通処理
 
   /* 指定位置から10秒を、モノラル 16kHz の WAV にする */
   function clip(buf, sec) {

@@ -1,4 +1,4 @@
-# 🎵 Trackora `v4.7.0`
+# 🎵 Trackora `v4.7.1`
 
 登録なしで曲がわかる Web アプリ。[アプリ](https://trackora.sakaaga.cc/app) ／ [利用規約](https://trackora.sakaaga.cc/terms.html) ／ [プライバシーポリシー](https://trackora.sakaaga.cc/privacy.html)
 

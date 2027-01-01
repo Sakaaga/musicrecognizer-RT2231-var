@@ -82,6 +82,11 @@ try:
         page.goto("http://localhost:8765/share.html")
         page.wait_for_selector("#items li")
         assert page.evaluate("!window.xss"), "共有ページの名前は HTML として実行しない"
+        page.goto("http://localhost:8765/app.html")
+        page.evaluate("window.AudioContext = function () { throw new Error('unsupported') }; window.webkitAudioContext = undefined")
+        page.set_input_files("#fileInput", str(AUDIO))
+        page.click("#fileSend")
+        page.wait_for_selector("#result .cand-title")
         assert not errors, errors
         browser.close()
     print("OK")

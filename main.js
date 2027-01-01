@@ -25,9 +25,9 @@ window.addEventListener('unhandledrejection', function(e) {
 
 
 /* ========= 設定 ========= */
-// API は独自ドメインだけを使う（workers.dev は v4.7.0 で無効化）
+// API は独自ドメインだけを使う（workers.dev は v4.7.1 で無効化）
 const WORKER_URL = "https://trackora-api.sakaaga.cc/";
-const APP_VERSION = "4.7.0";
+const APP_VERSION = "4.7.1";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -377,6 +377,23 @@ function downsample(input, fromRate, toRate) {
   return out;
 }
 
+// 音声をデコードする。iPhone の Safari は、サンプルレートを指定した AudioContext で
+// 失敗することがあるため、その場合は OfflineAudioContext（44.1kHz）で読み直す
+async function decodeAudio(arrayBuffer, rate) {
+  const copy = arrayBuffer.slice(0);   // デコードに使ったバッファは再利用できないため控えを取る
+  let ctx;
+  try {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: rate });
+    return await ctx.decodeAudioData(arrayBuffer);
+  } catch {
+    const offline = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(1, 1, 44100);
+    // 古い Safari は Promise を返さないため、コールバックで受け取る
+    return await new Promise((resolve, reject) => offline.decodeAudioData(copy, resolve, reject));
+  } finally {
+    ctx?.close().catch(() => {});
+  }
+}
+
 // メインの前処理パイプライン
 const TRIM_SEC      = 10;       // 先頭10秒を切り出し
 const TARGET_RATE   = 16000;    // ACRCloud推奨サンプルレート
@@ -411,9 +428,7 @@ async function preprocessAudio(file, startSec = 0) {
   const arrayBuffer = await file.arrayBuffer();
   let audioBuffer;
   try {
-    const ctx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: TARGET_RATE });
-    audioBuffer = await ctx.decodeAudioData(arrayBuffer);
-    await ctx.close();
+    audioBuffer = await decodeAudio(arrayBuffer, TARGET_RATE);
   } catch (e) {
     debugLog("前処理: デコード失敗 — 生ファイルをそのまま送信", { error: e.message }, { status: "warn" });
     // デコード不可ならそのまま送る（ファイルが大きすぎる場合のみ警告）
