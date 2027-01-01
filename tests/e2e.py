@@ -79,6 +79,12 @@ try:
         page.click(".share-dialog button:text-is('公開する')")
         page.wait_for_selector("text=公開しました")
         assert page.evaluate("JSON.parse(localStorage.getItem('shares')).length") == 1
+        page.click(".share-dialog button:text-is('閉じる')")
+        page.locator(".history-star-btn").first.click()
+        page.wait_for_timeout(500)
+        page.click("#shareFavBtn")
+        page.wait_for_selector(".share-dialog li")
+        assert page.locator(".share-dialog li").count() == 1, "お気に入りの曲だけを共有する"
         page.goto("http://localhost:8765/share.html")
         page.wait_for_selector("#items li")
         assert page.evaluate("!window.xss"), "共有ページの名前は HTML として実行しない"

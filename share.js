@@ -90,6 +90,16 @@ const Share = (() => {
     req.onsuccess = () => open("folder", name, req.result.filter(x => x.folder === name));
   }
 
+  /* お気に入り（⭐）の曲だけを集める。同じ曲は 1 回にまとめる */
+  function favorites() {
+    const req = db.transaction(STORE, "readonly").objectStore(STORE).getAll();
+    req.onsuccess = () => {
+      const songs = new Map(req.result.filter(x => x.starred).map(x => [`${x.title}\n${x.artist}`, x]));
+      if (!songs.size) return showToast("お気に入りの曲がありません。履歴の ☆ を押して登録してください", "info");
+      open("folder", "お気に入りの曲", [...songs.values()]);
+    };
+  }
+
   /* セットリストは、画面で手直しした内容（時刻 曲名 / アーティスト）をそのまま使う */
   function setlist() {
     const items = $("slResult").value.split("\n").filter(Boolean).map(line => {
@@ -101,6 +111,7 @@ const Share = (() => {
 
   document.addEventListener("DOMContentLoaded", () => {
     if ($("shareFolderBtn")) $("shareFolderBtn").onclick = folder;
+    if ($("shareFavBtn")) $("shareFavBtn").onclick = favorites;
     if ($("shareSetlistBtn")) $("shareSetlistBtn").onclick = setlist;
     render();
   });
