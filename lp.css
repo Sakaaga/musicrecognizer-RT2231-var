@@ -25,3 +25,10 @@ figcaption { color: var(--sub); font-size: 12px; margin-top: 8px; }
 @media (max-width: 700px) { .hero, .steps { grid-template-columns: 1fr; } }
 .doc-title { font-size: 2rem; }
 main.wrap li { color: var(--sub); }
+/* 共有ページ（v4.9.0） */
+#items { list-style: none; padding: 0; }
+.song { display: flex; gap: 12px; align-items: flex-start; padding: 12px; margin-bottom: 10px; background: var(--card); border-radius: 14px; }
+.song img { width: 72px; height: 72px; border-radius: 10px; flex-shrink: 0; }
+.song > div { min-width: 0; overflow-wrap: anywhere; }
+.song-btn { font: inherit; font-size: 13px; margin: 4px 8px 4px 0; padding: 4px 14px; border: 1px solid var(--accent); border-radius: 999px; background: none; color: var(--accent); cursor: pointer; }
+.song-detail { font-size: 13px; color: var(--sub); }

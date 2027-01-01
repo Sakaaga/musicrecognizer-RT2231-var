@@ -21,6 +21,10 @@ def mock(route):
         data = {"success": False}
         if url.endswith("/share/create"):
             data = {"success": True, "id": "a" * 32, "token": "t", "expires": 4102444800}
+        if url.endswith("/musicbrainz") and route.request.method == "POST":
+            data = {"success": True, "recording": {"id": "x", "title": "曲", "artist": "人"}}
+        if url.endswith("/tieup"):
+            data = {"success": True, "items": [{"category": "アニメ", "work": "作品", "usage": "OP"}], "failed": []}
         if url.endswith("/share"):
             data = {"success": True, "title": "<img src=x onerror=window.xss=1>", "expires": 4102444800, "items": [{"title": "曲", "artist": "人"}]}
         if url.endswith("/") and route.request.method == "POST":
@@ -88,6 +92,13 @@ try:
         page.goto("http://localhost:8765/share.html")
         page.wait_for_selector("#items li")
         assert page.evaluate("!window.xss"), "共有ページの名前は HTML として実行しない"
+        page.click(".song-btn:text-is('詳しく')")
+        page.wait_for_selector("text=アニメ『作品』OP")
+        before = page.evaluate("new Promise(r=>{const o=indexedDB.open('music-history');o.onsuccess=()=>{const q=o.result.transaction('items').objectStore('items').count();q.onsuccess=()=>r(q.result)}})")
+        page.click(".song-btn:text-is('➕ 保存')")
+        page.wait_for_selector("text=1 曲を保存しました")
+        after = page.evaluate("new Promise(r=>{const o=indexedDB.open('music-history');o.onsuccess=()=>{const q=o.result.transaction('items').objectStore('items').count();q.onsuccess=()=>r(q.result)}})")
+        assert after == before + 1, "共有ページから保存できる"
         page.goto("http://localhost:8765/app.html")
         page.evaluate("window.AudioContext = function () { throw new Error('unsupported') }; window.webkitAudioContext = undefined")
         page.set_input_files("#fileInput", str(AUDIO))

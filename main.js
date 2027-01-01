@@ -25,9 +25,9 @@ window.addEventListener('unhandledrejection', function(e) {
 
 
 /* ========= 設定 ========= */
-// API は独自ドメインだけを使う（workers.dev は v4.8.0 で無効化）
+// API は独自ドメインだけを使う（workers.dev は v4.9.0 で無効化）
 const WORKER_URL = "https://trackora-api.sakaaga.cc/";
-const APP_VERSION = "4.8.0";
+const APP_VERSION = "4.9.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。
@@ -1920,7 +1920,7 @@ function displayHistoryItems(items) {
     infoDiv.innerHTML = `
       <div class="history-item-title">${escapeHtml(item.title)}</div>
       <div class="history-item-artist">${escapeHtml(item.artist)}</div>
-      <div class="history-item-meta">📅 ${dateStr} • 🎯 ${item.confidence == null ? "検索から追加" : `${item.confidence}%`}</div>
+      <div class="history-item-meta">📅 ${dateStr} • 🎯 ${item.confidence == null ? "追加した曲" : `${item.confidence}%`}</div>
     `;
     infoDiv.onclick = () => loadHistoryItem(item.id);
 
