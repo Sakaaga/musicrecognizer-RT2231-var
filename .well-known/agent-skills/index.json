@@ -13,14 +13,14 @@
       "type": "openapi",
       "description": "OpenAPI 3.0 specification for all Trackora Worker endpoints.",
       "url": "/openapi.json",
-      "sha256": "f4da84552522b0a184b2f30e05ddc32cae9c9ff7606afdd027d101ec3f1d8988"
+      "sha256": "fe3002fa05f2fff2df33b2d1b525a142ccd836d9e32684c02c271138fa73ee21"
     },
     {
       "name": "mcp-server-card",
       "type": "mcp-server-card",
       "description": "MCP Server Card describing all tools exposed by the Trackora Cloudflare Worker.",
       "url": "/.well-known/mcp/server-card.json",
-      "sha256": "0b64ad23c389cf3084600d91f87da8b4fa4513b4c17011d3f0f09644a6117fcd"
+      "sha256": "11d9bf329950a403dff0a97427c3a41af9e9e013639330012e96d8274d764534"
     },
     {
       "name": "robots-txt",

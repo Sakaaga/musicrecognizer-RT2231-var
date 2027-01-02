@@ -71,7 +71,7 @@
 /**
  * Worker のバージョン。フロントの APP_VERSION と揃える。
  */
-const WORKER_VERSION = "4.9.0";
+const WORKER_VERSION = "4.10.0";
 
 /**
  * 全外部 API リクエストに付与する User-Agent 文字列。
@@ -888,6 +888,7 @@ async function handleShare(request, env, path) {
     if (path === "/share/create") {
       const text = (v, max) => typeof v === "string" && v.length <= max;
       const { kind, title, items } = body;
+      if (body.agreed !== true) return jsonError("terms_not_agreed");   // 共有ページ利用規約への同意
       if (!["track", "folder", "setlist"].includes(kind) || !text(title, 100) || !title ||
           !Array.isArray(items) || !items.length || items.length > 300) return jsonError("invalid_params");
       // 決めた項目だけを保存する

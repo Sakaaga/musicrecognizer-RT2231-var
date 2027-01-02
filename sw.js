@@ -1,5 +1,5 @@
 /**
- * Service Worker — Trackora v4.9.0
+ * Service Worker — Trackora v4.10.0
  *
  * キャッシュ戦略:
  *   - Shell（HTML / CSS / JS）: Network First → 常に最新を取得。オフライン時はキャッシュで起動可能
@@ -10,7 +10,7 @@
  * キャッシュ名にバージョンを含める。デプロイ時にバージョンを上げれば古いキャッシュを自動削除。
  */
 
-const CACHE_VERSION = "v4.9.0";
+const CACHE_VERSION = "v4.10.0";
 const SHELL_CACHE   = `shell-${CACHE_VERSION}`;
 const ASSET_CACHE   = `assets-${CACHE_VERSION}`;
 
@@ -22,6 +22,7 @@ const SHELL_FILES = [
   "./app.html",
   "./lp.css",
   "./terms.html",
+  "./share-terms.html",
   "./privacy.html",
   "./style.css",
   "./main.js",

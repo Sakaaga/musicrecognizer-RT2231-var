@@ -25,9 +25,9 @@ window.addEventListener('unhandledrejection', function(e) {
 
 
 /* ========= 設定 ========= */
-// API は独自ドメインだけを使う（workers.dev は v4.9.0 で無効化）
+// API は独自ドメインだけを使う（workers.dev は v4.10.0 で無効化）
 const WORKER_URL = "https://trackora-api.sakaaga.cc/";
-const APP_VERSION = "4.9.0";
+const APP_VERSION = "4.10.0";
 
 /**
  * Spotify Web API（OAuth のプレイリスト連携・Client Credentials の曲情報）を使うか。

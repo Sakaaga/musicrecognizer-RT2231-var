@@ -30,13 +30,18 @@ const Share = (() => {
     list.forEach(x => preview.append(el("li", `${x.time ? `${x.time} ` : ""}${x.title} / ${x.artist}`)));
     const memo = el("input"); memo.type = "checkbox";
     const memoLabel = el("label"); memoLabel.append(memo, " メモも公開する");
+    const agree = el("input"); agree.type = "checkbox"; agree.className = "share-agree";
+    const terms = el("a", "共有ページ利用規約"); terms.href = "/share-terms.html"; terms.target = "_blank"; terms.rel = "noopener";
+    const agreeLabel = el("label"); agreeLabel.append(agree, " ", terms, " に同意する");
     const go = el("button", "公開する", "small"), close = el("button", "閉じる", "secondary small"), out = el("div");
     close.onclick = () => box.remove();
+    go.disabled = true;   // 同意するまで公開できない
+    agree.onchange = () => { go.disabled = !agree.checked; };
     go.onclick = async () => {
       go.disabled = true;
       try {
         const sent = list.map(x => ({ title: x.title, artist: x.artist, time: x.time, memo: memo.checked ? x.memo : undefined }));
-        const r = await api("/create", { kind, title: name.value.trim() || title, items: sent });
+        const r = await api("/create", { kind, title: name.value.trim() || title, items: sent, agreed: agree.checked });
         save([{ id: r.id, token: r.token, title: name.value.trim() || title, expires: r.expires }, ...load()]);
         const a = el("a", urlOf(r.id)); a.href = urlOf(r.id); a.target = "_blank"; a.rel = "noopener";
         const copy = el("button", "URL をコピー", "secondary small");
@@ -49,7 +54,7 @@ const Share = (() => {
     };
     box.append(el("h4", "共有ページを作る"), name, el("p", "URL を知る人は誰でも見られます。個人情報が含まれていないか確認してください。", "tf-note"), preview);
     if (list.some(x => x.memo)) box.append(memoLabel);
-    box.append(go, close, out);
+    box.append(agreeLabel, go, close, out);
     document.body.append(box);
     box.showModal();
   }

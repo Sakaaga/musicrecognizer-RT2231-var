@@ -80,6 +80,8 @@ try:
         page.fill("#historySearch", "")
         page.select_option("#folderFilter", "お気に入り夏")
         page.click("#shareFolderBtn")
+        assert page.locator(".share-dialog button:text-is('公開する')").is_disabled(), "同意前は公開できない"
+        page.check(".share-agree")
         page.click(".share-dialog button:text-is('公開する')")
         page.wait_for_selector("text=公開しました")
         assert page.evaluate("JSON.parse(localStorage.getItem('shares')).length") == 1

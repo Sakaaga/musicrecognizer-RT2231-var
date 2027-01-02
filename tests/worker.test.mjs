@@ -57,7 +57,7 @@ test("共有ページ: 作成・表示・延長・削除とトークン確認", 
   }) };
   const call = async (path, body) =>
     (await worker.fetch(new Request(`https://x${path}`, { method: "POST", body: JSON.stringify(body) }), { DB: db }, {})).json();
-  const made = await call("/share/create", { kind: "track", title: "t", items: [{ title: "曲", artist: "人", secret: "x" }] });
+  const made = await call("/share/create", { agreed: true, kind: "track", title: "t", items: [{ title: "曲", artist: "人", secret: "x" }] });
   assert.equal(made.success, true);
   assert.deepEqual((await call("/share", { id: made.id })).items, [{ title: "曲", artist: "人" }]);
   assert.equal((await call("/share/delete", { id: made.id, token: "wrong" })).error, "forbidden");
